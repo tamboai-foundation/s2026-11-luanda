@@ -4,6 +4,7 @@ Objectif commun à toutes les équipes, **multiplateforme** (Linux, Windows, Mac
 Chaque équipe choisit **une seule plateforme** et travaille dans son sous-dossier : `<plateforme>/`.
 
 ## Tâches (dans l'ordre : on ne reçoit la suivante qu'après avoir validé la précédente)
+
 1. Terminer la configuration complète de votre profil sur le site Foundation.
 2. Rejoindre l'organisation GitHub et ce dépôt.
 3. Choisir la plateforme de l'équipe.
@@ -13,5 +14,8 @@ Chaque équipe choisit **une seule plateforme** et travaille dans son sous-dossi
 Le détail et l'état de vos tâches sont sur le site Foundation, dans « Mes tâches ».
 
 ## Séances live
+
 - Introduction aux systèmes d'information client/serveur
 - Introduction à la cryptographie
+
+« - Test Git : Daryl MVOM ».
