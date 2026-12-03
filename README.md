@@ -28,3 +28,5 @@ Posez vos questions à votre Team Lead, puis à la formation (contact@tamboai.co
 
 -   Test Git: Yero BA
 -   Test Git: Ange Domguem
+-   Test Git: Tanzila Abid
+
