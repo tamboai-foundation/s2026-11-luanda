@@ -103,7 +103,9 @@ class PluginMessagingInputService implements MessagingInputService {
 
   @override
   Future<List<MessagingLocalInput>> pickDocuments() async {
-    final result = await FilePicker.pickFiles(allowMultiple: true);
+   final result = await FilePicker.platform.pickFiles(
+  allowMultiple: true,
+);
     if (result == null) return const [];
     return result.files
         .where((file) => file.path != null)
