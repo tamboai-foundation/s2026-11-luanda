@@ -1,8 +1,8 @@
-
 package ai.tambo.foundation.ngoma.models
 
 import ai.tambo.tmodeler.field.common.TextField
 import ai.tambo.tmodeler.field.advanced.ModelField
+import ai.tambo.tmodeler.field.advanced.TimeField
 import ai.tambo.tmodeler.model.TMignore
 import ai.tambo.tmodeler.model.TModel
 import ai.tambo.tmodeler.ms.Tms
@@ -11,9 +11,9 @@ class Comment : TModel<Comment>() {
 
     var commentId = TextField().default("")
     var content = TextField().default("")
-    var createdAt = TextField().default("")
-    var updatedAt = TextField().default("")
-    var deletedAt = TextField().default("")
+    var createdAt = TimeField()
+    var updatedAt = TimeField()
+    var deletedAt = TimeField()
 
     // Relationships
     var creator = ModelField(User::class)

@@ -1,8 +1,8 @@
-
 package ai.tambo.foundation.ngoma.models
+
 import ai.tambo.tmodeler.field.common.TextField
-import ai.tambo.tmodeler.field.advanced.ModelField
 import ai.tambo.tmodeler.field.advanced.ListField
+import ai.tambo.tmodeler.field.advanced.TimeField
 import ai.tambo.tmodeler.model.TMignore
 import ai.tambo.tmodeler.model.TModel
 import ai.tambo.tmodeler.ms.Tms
@@ -10,10 +10,10 @@ import ai.tambo.tmodeler.ms.Tms
 class Conversation : TModel<Conversation>() {
 
     var conversationId = TextField().default("")
-    var conversationType = TextField().default("")
+    var conversationType = TextField().default("private")
     var title = TextField().default("")
-    var createdAt = TextField().default("")
-    var updatedAt = TextField().default("")
+    var createdAt = TimeField()
+    var updatedAt = TimeField()
 
     // Relationships
     var participants = ListField(User::class)
