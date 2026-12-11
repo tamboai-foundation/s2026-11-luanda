@@ -1,0 +1,93 @@
+# TModeler bridge conventions (F1-16)
+
+Draft. Items marked **(to verify)** have not been confirmed on a device yet.
+
+## Layers
+- `XxxRepo.kt`: TModeler CRUD and business rules. No Flutter code.
+- `XxxHandler.kt`: channel wiring only. Reads arguments, calls the repo, maps results. No business rules.
+
+## Ids
+- Record ids are `Long`. Read them with `lid()`.
+- Do not use `id_` (it crashed in testing).
+
+## Read one record
+- `Model.tms.iget(id)` returns the record, or `null` if it does not exist.
+
+## Create, update, delete
+- `record.create()`, `record.update()`, `record.idelete()`.
+- `idelete()` returns 0 even when the delete succeeds. Check with `iget` if needed.
+
+## Relations
+Tested on device:
+- One record (`ModelField`): assign it (`msg.creator_ = user`) and read it with `msg.creator_?.lid()`.
+- Many records (`ListField`): `c.participants.add(user)` or `.remove(user)`, then `c.update()`. Read the ids with `c.participants.ids`. The result is still there after an app restart.
+- `participants.ids` returned the ids with a minus sign (`-2` for the user whose `lid()` is 2). Do not compare them directly with `lid()`.
+
+## Lists
+- Do **not** use `ibuild()`: it throws a NullPointerException when the table has rows.
+- Do **not** use `filter()` to list records: results were wrong after `update` and `delete`.
+- Do **not** rely on `sub()` for pagination.
+- Use `IdIndex` + `iget`, then filter, sort and paginate in Kotlin (`filter`, `sortedBy`, `drop`, `take`). Tested on device: lists stay correct after create, update and delete.
+
+Limits of `IdIndex`:
+- The first scan stops after 50 missing ids in a row. Records after a larger gap are not found.
+- Every listing reads each record one by one, so it only suits small data sets.
+- Records created or deleted outside the repo that owns the index must also update it.
+
+## Messaging channel (`com.ngoma/messaging`)
+- The mock bridge is the default. Run the native one with `flutter run --dart-define=NGOMA_NATIVE_MESSAGING=true`.
+- Ids arrive from Dart as numbers. Read them as `call.argument<Number>("conversationId")?.toLong()`.
+- Every call from `MessagingBridgeNative.invoke` also carries `scope`.
+- `loadConversations`, `loadMoreConversations`, `loadMessages`, `loadMoreMessages`, `searchMessages`, `searchRecipients`, `loadOutbox` and `loadMoreOutbox` must return `{"items": [...], "hasMore": true|false}`. Anything else raises `MESSAGING_INVALID_RESPONSE`.
+
+## Errors
+Throw `NgomaException(code, message)`:
+
+| Code | When |
+|---|---|
+| `NOT_FOUND` | The record does not exist |
+| `FORBIDDEN` | The user is not allowed (for messages: not the author) |
+| `VALIDATION_FAILED` | Invalid input, such as empty text |
+
+## Author-only rule
+Before editing or deleting a message, compare `message.creator_?.lid()` with the current user id.
+
+## Threading
+`BaseHandler` runs `handle()` on the main thread. This is acceptable only for small data sets. `IdIndex` is not thread-safe, so do not call it from several threads.
+
+## Channel results
+Return `null`, not `Unit`, for methods without a result.
+
+## Adding a new module
+1. Create `bridge/XxxRepo.kt` for CRUD and rules. Use `MessagingRepo.kt` as the example.
+2. Give each listed model an index: `private val index = IdIndex { id -> Xxx.tms.iget(id) }`. Call `index.add` after `create()` and `index.remove` after `idelete()`.
+3. Create `bridge/XxxHandler.kt`:
+
+```kotlin
+class XxxHandler : BaseHandler("com.ngoma/xxx") {
+    override fun handle(method: String, args: Map<String, Any?>): Any? = when (method) {
+        "loadXxx" -> XxxRepo.all().map { mapOf("id" to it.lid()) }
+        else -> throw NgomaException("NOT_IMPLEMENTED")
+    }
+}
+```
+
+4. Register it in `MainActivity.configureFlutterEngine`: `XxxHandler().register(messenger)`.
+5. Take the channel name, method names and map keys from the Dart bridge of the module. Do not guess them.
+
+## Model review (F1-15)
+Points for the team to decide. No model has been changed.
+- `Media.createdAt` is a `TextField`; the other models with a date use `TimeField`.
+- `Media.fileSize` is a `TextField`; a size is a number.
+- `Post` has its own `FileField`, and `Media` also links files to a post. Choose one way.
+- `Media.post` has no list on the `Post` side.
+- `Message.messaging` points to a `Conversation`; the name `conversation` would be clearer.
+- `Message`, `Comment` and `Post` have `deletedAt`. Decide between soft delete and `idelete()` (messaging uses `idelete()`).
+- `Conversation` has no creator or owner, so there is no rule for who may rename or delete it.
+- `User.passwordHash` must never be sent to Flutter.
+- Both sides of a relation are declared (for example `Message.creator` and `User.messages`). Whether TModeler keeps them in sync is not tested.
+- `Note` is only an example model.
+
+## Never commit
+- `TmSmokeTest.kt`
+- The `TmSmokeTest.run()` line in `NGomaApplication.kt`
