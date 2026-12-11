@@ -17,6 +17,12 @@ Draft. Items marked **(to verify)** have not been confirmed on a device yet.
 - `record.create()`, `record.update()`, `record.idelete()`.
 - `idelete()` returns 0 even when the delete succeeds. Check with `iget` if needed.
 
+## Relations
+Tested on device:
+- One record (`ModelField`): assign it (`msg.creator_ = user`) and read it with `msg.creator_?.lid()`.
+- Many records (`ListField`): `c.participants.add(user)` or `.remove(user)`, then `c.update()`. Read the ids with `c.participants.ids`. The result is still there after an app restart.
+- `participants.ids` returned the ids with a minus sign (`-2` for the user whose `lid()` is 2). Do not compare them directly with `lid()`.
+
 ## Lists
 - Do **not** use `ibuild()`: it throws a NullPointerException when the table has rows.
 - Do **not** use `filter()` to list records: results were wrong after `update` and `delete`.
