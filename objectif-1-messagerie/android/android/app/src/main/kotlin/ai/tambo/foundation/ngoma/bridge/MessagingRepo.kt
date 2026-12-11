@@ -19,13 +19,28 @@ import java.util.UUID
  */
 object MessagingRepo {
 
+    private val userIndex = IdIndex { id -> User.tms.iget(id) }
     private val conversationIndex = IdIndex { id -> Conversation.tms.iget(id) }
     private val messageIndex = IdIndex { id -> Message.tms.iget(id) }
 
     private fun now() = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
 
+    // ---------- Current user ----------
+    /** Temporary local user until the account module provides the logged-in one. */
+    fun currentUserLid(): Long {
+        userIndex.all().firstOrNull { it.userId_ == "local-me" }?.let { return it.lid()!! }
+        val me = User().apply { userId_ = "local-me"; username_ = "me" }
+        me.create()
+        userIndex.add(me.lid()!!)
+        return me.lid()!!
+    }
+
     // ---------- Conversation ----------
     fun conversations(): List<Conversation> = conversationIndex.all()
+
+    fun getConversation(conversationLid: Long): Conversation =
+        Conversation.tms.iget(conversationLid)
+            ?: throw NgomaException("NOT_FOUND", "conversation $conversationLid")
 
     fun createConversation(title: String): Conversation {
         if (title.isBlank()) throw NgomaException("VALIDATION_FAILED", "title is empty")
@@ -40,19 +55,26 @@ object MessagingRepo {
     }
 
     // ---------- Message: read ----------
+    fun messages(): List<Message> = messageIndex.all()
+
     fun messagesOf(conversationLid: Long): List<Message> =
-        messageIndex.all()
+        messages()
             .filter { it.messaging_?.lid() == conversationLid }
             .sortedBy { it.lid() }
 
     fun getMessage(messageLid: Long): Message =
         Message.tms.iget(messageLid) ?: throw NgomaException("NOT_FOUND", "message $messageLid")
 
+    fun requireInConversation(messageLid: Long, conversationLid: Long) {
+        if (getMessage(messageLid).messaging_?.lid() != conversationLid) {
+            throw NgomaException("NOT_FOUND", "message $messageLid")
+        }
+    }
+
     // ---------- Message: create ----------
     fun sendMessage(conversationLid: Long, authorLid: Long, text: String): Message {
         if (text.isBlank()) throw NgomaException("VALIDATION_FAILED", "content is empty")
-        val conv = Conversation.tms.iget(conversationLid)
-            ?: throw NgomaException("NOT_FOUND", "conversation $conversationLid")
+        val conv = getConversation(conversationLid)
         val author = User.tms.iget(authorLid)
             ?: throw NgomaException("NOT_FOUND", "user $authorLid")
         val msg = Message().apply {
