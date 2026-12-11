@@ -52,6 +52,36 @@ Before editing or deleting a message, compare `message.creator_?.lid()` with the
 ## Channel results
 Return `null`, not `Unit`, for methods without a result.
 
+## Adding a new module
+1. Create `bridge/XxxRepo.kt` for CRUD and rules. Use `MessagingRepo.kt` as the example.
+2. Give each listed model an index: `private val index = IdIndex { id -> Xxx.tms.iget(id) }`. Call `index.add` after `create()` and `index.remove` after `idelete()`.
+3. Create `bridge/XxxHandler.kt`:
+
+```kotlin
+class XxxHandler : BaseHandler("com.ngoma/xxx") {
+    override fun handle(method: String, args: Map<String, Any?>): Any? = when (method) {
+        "loadXxx" -> XxxRepo.all().map { mapOf("id" to it.lid()) }
+        else -> throw NgomaException("NOT_IMPLEMENTED")
+    }
+}
+```
+
+4. Register it in `MainActivity.configureFlutterEngine`: `XxxHandler().register(messenger)`.
+5. Take the channel name, method names and map keys from the Dart bridge of the module. Do not guess them.
+
+## Model review (F1-15)
+Points for the team to decide. No model has been changed.
+- `Media.createdAt` is a `TextField`; the other models with a date use `TimeField`.
+- `Media.fileSize` is a `TextField`; a size is a number.
+- `Post` has its own `FileField`, and `Media` also links files to a post. Choose one way.
+- `Media.post` has no list on the `Post` side.
+- `Message.messaging` points to a `Conversation`; the name `conversation` would be clearer.
+- `Message`, `Comment` and `Post` have `deletedAt`. Decide between soft delete and `idelete()` (messaging uses `idelete()`).
+- `Conversation` has no creator or owner, so there is no rule for who may rename or delete it.
+- `User.passwordHash` must never be sent to Flutter.
+- Both sides of a relation are declared (for example `Message.creator` and `User.messages`). Whether TModeler keeps them in sync is not tested.
+- `Note` is only an example model.
+
 ## Never commit
 - `TmSmokeTest.kt`
 - The `TmSmokeTest.run()` line in `NGomaApplication.kt`

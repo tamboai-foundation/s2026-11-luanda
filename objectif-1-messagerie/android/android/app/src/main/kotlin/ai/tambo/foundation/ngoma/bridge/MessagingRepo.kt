@@ -54,6 +54,28 @@ object MessagingRepo {
         return c
     }
 
+    // Conversation has no owner field yet, so there is no permission check here.
+    fun updateConversation(conversationLid: Long, newTitle: String): Conversation {
+        if (newTitle.isBlank()) throw NgomaException("VALIDATION_FAILED", "title is empty")
+        val c = getConversation(conversationLid)
+        c.title_ = newTitle
+        c.updatedAt_ = now()
+        c.update()
+        return c
+    }
+
+    /** Deletes the conversation and its messages. */
+    fun deleteConversation(conversationLid: Long) {
+        val c = getConversation(conversationLid)
+        messagesOf(conversationLid).forEach {
+            val id = it.lid()!!
+            it.idelete()
+            messageIndex.remove(id)
+        }
+        c.idelete()
+        conversationIndex.remove(conversationLid)
+    }
+
     // ---------- Message: read ----------
     fun messages(): List<Message> = messageIndex.all()
 
