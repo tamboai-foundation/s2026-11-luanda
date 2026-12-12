@@ -91,3 +91,26 @@ Points for the team to decide. No model has been changed.
 ## Never commit
 - `TmSmokeTest.kt`
 - The `TmSmokeTest.run()` line in `NGomaApplication.kt`
+
+## Account module (login and session)
+
+Channel: `com.ngoma/account`. Events: `com.ngoma/account/events` (the handler emits `"session"` when the session changes).
+
+Files (in `bridge/`):
+- `AccountHandler.kt`: channel wiring. Methods: `restoreSession`, `getSessionSnapshot`, `login`, `logout`, `register`, `requestOtp`, `updateProfile`.
+- `UserRepo.kt`: all User rules (get, all, search, findByIdentifier, checkPassword, register, updateProfile, displayName).
+- `Session.userLid`: the logged-in user. `MessagingRepo.currentUserLid()` reads it and falls back to a temporary "me" user when nobody is logged in.
+
+Rules:
+- Login finds the user by e-mail or username (case-insensitive).
+- Password check is a TEST check only: SHA-256 without salt. A user with an empty `passwordHash` accepts any non-empty password. Replace with a real hash before release.
+- Errors use `NgomaException` codes: `ACCOUNT_INVALID_CREDENTIALS`, `ACCOUNT_EMAIL_TAKEN`, `VALIDATION_FAILED`, `FORBIDDEN`.
+- Every account call returns the whole session snapshot: `status`, `user`, `destination`, `access`.
+- `phone`, `city`, `address`, `dob` and `gender` are empty because the User model has no such fields.
+- The OTP code is not checked (test only).
+
+Switch: the native account bridge is used only with `--dart-define=NGOMA_NATIVE_ACCOUNT=true`. The default is still the mock, so other modules are not affected.
+
+Known limits:
+- The Profile and People screens use `usersBridgeProvider` (`UsersBridge` in `social_bridge.dart`), which is still a mock. Profile update and delete account from those screens do not reach Kotlin yet.
+- Not done: account delete, real password hash, services, KYC, addresses.
