@@ -27,6 +27,12 @@ flutter run --dart-define=NGOMA_NATIVE_MESSAGING=true --dart-define=NGOMA_NATIVE
 | Account | Login with an old account after the password hash change, a wrong password is rejected | Phone |
 | Account | Password is a salted hash, an old hash is upgraded at login, an empty hash cannot log in | Kotlin test, log |
 | Account | Profile update is saved in the database (name still changed after a restart) | Kotlin test, log |
+| Conversation | Unread badge, mark read, mark unread, "Unread" filter | Emulator |
+| Conversation | Pin (goes to the top), mute, archive (moves to Archived), unarchive | Emulator |
+| Conversation | Search in a conversation, report a conversation | Emulator |
+| Conversation | Block: nobody can send, the one who blocked can unblock | Emulator |
+| Conversation | States are per user: archived, pinned and blocked for alice, not for bob | Emulator and database |
+| Conversation | States are still there after a restart (`BoolField` read back) | Emulator and database |
 
 ## Failed
 
@@ -41,7 +47,7 @@ flutter run --dart-define=NGOMA_NATIVE_MESSAGING=true --dart-define=NGOMA_NATIVE
 - Sign-up phone number: the app sends it, but it is not saved (the User model has no phone field)
 - Services, KYC, addresses
 - People screen (user search from the Users bridge)
-- Unread count, mute, archive, pin, groups, delete for me
+- Groups, delete for me
 - Starting a new conversation by a user who is not logged in
 - Posts, likes, comments, media
 - Other phones and Android versions
