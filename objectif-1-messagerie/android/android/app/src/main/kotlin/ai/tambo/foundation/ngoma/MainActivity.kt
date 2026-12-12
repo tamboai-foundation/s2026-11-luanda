@@ -1,4 +1,4 @@
-﻿package ai.tambo.foundation.ngoma
+package ai.tambo.foundation.ngoma
 
 import ai.tambo.foundation.ngoma.bridge.EventHub
 import ai.tambo.foundation.ngoma.bridge.MessagingHandler

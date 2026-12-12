@@ -1,6 +1,6 @@
 # TModeler bridge conventions (F1-16)
 
-Draft. Items marked **(to verify)** have not been confirmed on a device yet.
+Work in progress, not a finished version. It may change.
 
 ## Layers
 - `XxxRepo.kt`: TModeler CRUD and business rules. No Flutter code.
