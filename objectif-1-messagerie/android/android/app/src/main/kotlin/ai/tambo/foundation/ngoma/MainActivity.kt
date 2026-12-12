@@ -1,4 +1,4 @@
-package ai.tambo.foundation.ngoma
+﻿package ai.tambo.foundation.ngoma
 
 import ai.tambo.foundation.ngoma.bridge.EventHub
 import ai.tambo.foundation.ngoma.bridge.MessagingHandler
@@ -12,6 +12,6 @@ class MainActivity : FlutterFragmentActivity() {
 
         val messagingEvents = EventHub(messenger, "com.ngoma/messaging/events")
         MessagingHandler(messagingEvents).register(messenger)
-        // AccountHandler(...).register(messenger)                  // Issaka
+        // AccountHandler(...).register(messenger)
     }
 }
