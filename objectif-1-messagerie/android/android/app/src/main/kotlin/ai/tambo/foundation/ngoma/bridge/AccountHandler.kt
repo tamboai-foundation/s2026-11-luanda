@@ -51,6 +51,8 @@ class AccountHandler(context: Context, private val events: EventHub) : BaseHandl
         if (user == null || !UserRepo.checkPassword(user, password)) {
             throw NgomaException("ACCOUNT_INVALID_CREDENTIALS", "wrong identifier or password")
         }
+        // Older users have an unsalted hash: it is replaced by the new one at the first login.
+        if (UserRepo.needsRehash(user)) UserRepo.setPassword(user.lid()!!, password)
         signIn(user.lid()!!)
         return snapshot()
     }

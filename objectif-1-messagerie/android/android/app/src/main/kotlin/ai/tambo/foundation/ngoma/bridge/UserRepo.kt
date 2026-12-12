@@ -6,7 +6,10 @@ import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.UUID
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
 /** The logged-in user of the app. Set by AccountHandler. */
 object Session {
@@ -18,6 +21,9 @@ object Session {
 object UserRepo {
 
     private val index = IdIndex { id -> User.tms.iget(id) }
+
+    private const val PREFIX = "pbkdf2"
+    private const val ITERATIONS = 120_000
 
     private fun now() = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
 
@@ -43,16 +49,57 @@ object UserRepo {
                 it.username_.equals(identifier, ignoreCase = true)
         }
 
-    // TEST ONLY: SHA-256 without salt. Replace it before a real release.
-    fun hashPassword(password: String): String =
-        MessageDigest.getInstance("SHA-256")
-            .digest(password.toByteArray())
-            .joinToString("") { "%02x".format(it) }
+    // ---------- Password ----------
+    // Stored in passwordHash_ as "pbkdf2$<iterations>$<salt hex>$<hash hex>" (PBKDF2 with SHA-256, needs Android 8+).
+    // Older users have an unsalted SHA-256 hex (64 characters): they still log in and are upgraded at login.
+    // A user with an empty passwordHash cannot log in.
 
-    // TEST ONLY: a user with an empty passwordHash accepts any password.
-    fun checkPassword(user: User, password: String): Boolean =
-        user.passwordHash_.isBlank() || user.passwordHash_ == hashPassword(password)
+    private fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
 
+    private fun unhex(text: String): ByteArray =
+        ByteArray(text.length / 2) { text.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+
+    private fun pbkdf2(password: String, salt: ByteArray, iterations: Int): ByteArray =
+        SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+            .generateSecret(PBEKeySpec(password.toCharArray(), salt, iterations, 256))
+            .encoded
+
+    private fun legacyHash(password: String): String =
+        hex(MessageDigest.getInstance("SHA-256").digest(password.toByteArray()))
+
+    fun hashPassword(password: String): String {
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        return listOf(PREFIX, ITERATIONS.toString(), hex(salt), hex(pbkdf2(password, salt, ITERATIONS)))
+            .joinToString("$")
+    }
+
+    fun needsRehash(user: User): Boolean = !user.passwordHash_.startsWith("$PREFIX$")
+
+    fun checkPassword(user: User, password: String): Boolean {
+        val stored = user.passwordHash_
+        if (stored.isBlank()) return false
+        if (!stored.startsWith("$PREFIX$")) {
+            return MessageDigest.isEqual(stored.toByteArray(), legacyHash(password).toByteArray())
+        }
+        return runCatching {
+            val parts = stored.split("$")
+            if (parts.size != 4) return false
+            val expected = unhex(parts[3])
+            val actual = pbkdf2(password, unhex(parts[2]), parts[1].toInt())
+            MessageDigest.isEqual(expected, actual)
+        }.getOrDefault(false)
+    }
+
+    fun setPassword(userLid: Long, password: String): User {
+        if (password.isBlank()) throw NgomaException("VALIDATION_FAILED", "password is empty")
+        val u = get(userLid)
+        u.passwordHash_ = hashPassword(password)
+        u.updatedAt_ = now()
+        u.update()
+        return u
+    }
+
+    // ---------- Create / update ----------
     fun create(
         extId: String,
         uname: String,

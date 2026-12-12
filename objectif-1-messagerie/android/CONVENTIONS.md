@@ -103,7 +103,7 @@ Files (in `bridge/`):
 
 Rules:
 - Login finds the user by e-mail or username (case-insensitive).
-- Password check is a TEST check only: SHA-256 without salt. A user with an empty `passwordHash` accepts any non-empty password. Replace with a real hash before release.
+- Passwords are stored as salted PBKDF2 (SHA-256) in `passwordHash`: `pbkdf2$<iterations>$<salt>$<hash>`. Needs Android 8+. An older unsalted hash is replaced at the first login. A user with an empty `passwordHash` cannot log in.
 - Errors use `NgomaException` codes: `ACCOUNT_INVALID_CREDENTIALS`, `ACCOUNT_EMAIL_TAKEN`, `VALIDATION_FAILED`, `FORBIDDEN`.
 - Every account call returns the whole session snapshot: `status`, `user`, `destination`, `access`.
 - `phone`, `city`, `address`, `dob` and `gender` are empty because the User model has no such fields.
@@ -113,4 +113,4 @@ Switch: the native account bridge is used only with `--dart-define=NGOMA_NATIVE_
 
 Known limits:
 - The Profile and People screens use `usersBridgeProvider` (`UsersBridge` in `social_bridge.dart`), which is still a mock. Profile update and delete account from those screens do not reach Kotlin yet.
-- Not done: account delete, real password hash, services, KYC, addresses.
+- Not done: account delete, services, KYC, addresses.

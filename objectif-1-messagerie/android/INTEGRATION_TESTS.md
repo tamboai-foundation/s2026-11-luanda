@@ -24,6 +24,9 @@ flutter run --dart-define=NGOMA_NATIVE_MESSAGING=true --dart-define=NGOMA_NATIVE
 | Account | A wrong login is rejected | Phone |
 | Account | The session stays after closing and reopening the app | Phone |
 | Account | Register, then login again with the same e-mail and password | Phone |
+| Account | Login with an old account after the password hash change, a wrong password is rejected | Phone |
+| Account | Password is a salted hash, an old hash is upgraded at login, an empty hash cannot log in | Kotlin test, log |
+| Account | Profile update is saved in the database (name still changed after a restart) | Kotlin test, log |
 
 ## Failed
 
@@ -35,7 +38,6 @@ flutter run --dart-define=NGOMA_NATIVE_MESSAGING=true --dart-define=NGOMA_NATIVE
 
 - Account delete (the button uses the mock Users bridge)
 - Whether the sign-up code (OTP) is checked
-- Real password hash (the check is a test one)
 - Services, KYC, addresses
 - People screen (user search from the Users bridge)
 - Unread count, mute, archive, pin, groups, delete for me
