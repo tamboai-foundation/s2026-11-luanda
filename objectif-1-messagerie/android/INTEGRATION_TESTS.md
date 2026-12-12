@@ -1,0 +1,44 @@
+# Integration tests (F1-16)
+
+Work in progress. Written from what was checked on one phone (Samsung SM-A055F). Not a full test plan.
+
+Run with the native bridges:
+
+```
+flutter run --dart-define=NGOMA_NATIVE_MESSAGING=true --dart-define=NGOMA_NATIVE_ACCOUNT=true
+```
+
+## Passed
+
+| Area | What was checked | How |
+|---|---|---|
+| Messages | Send a message, edit it, delete it for everyone | Phone |
+| Messages | Only the author sees edit and delete on a message | Phone |
+| Messages | Messages are still there after closing and reopening the app | Phone |
+| Conversation | Create, update, delete (the messages are deleted too) | Kotlin test, log |
+| Relations | `participants` add and remove, kept after a restart | Kotlin test, log |
+| Conversation | Start a direct conversation with a user. Opening it again opens the same one | Phone and log |
+| Conversation | A direct conversation shows the other user's name | Phone and log |
+| Conversation | The list shows only the logged-in user's own conversations (alice and carol) | Phone |
+| Account | Login with a user, logout | Phone |
+| Account | A wrong login is rejected | Phone |
+| Account | The session stays after closing and reopening the app | Phone |
+| Account | Register, then login again with the same e-mail and password | Phone |
+
+## Failed
+
+| Area | What happened | Reason |
+|---|---|---|
+| Profile | The name changed on the Profile screen goes back to the old one after a restart | The Profile screen uses `usersBridgeProvider` (still a mock). Nothing reaches Kotlin |
+
+## Not tested or not built
+
+- Account delete (the button uses the mock Users bridge)
+- Whether the sign-up code (OTP) is checked
+- Real password hash (the check is a test one)
+- Services, KYC, addresses
+- People screen (user search from the Users bridge)
+- Unread count, mute, archive, pin, groups, delete for me
+- Starting a new conversation by a user who is not logged in
+- Posts, likes, comments, media
+- Other phones and Android versions
