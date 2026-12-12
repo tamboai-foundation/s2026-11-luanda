@@ -85,10 +85,10 @@ class MessagingHandler(private val events: EventHub) : BaseHandler("com.ngoma/me
     private fun searchRecipients(args: Map<String, Any?>): Map<String, Any> {
         val me = MessagingRepo.currentUserLid()
         return page(
-            MessagingRepo.searchUsers((args["query"] as? String).orEmpty(), me).map {
+            UserRepo.search((args["query"] as? String).orEmpty(), me).map {
                 mapOf(
                     "id" to it.lid(),
-                    "displayName" to MessagingRepo.displayName(it),
+                    "displayName" to UserRepo.displayName(it),
                     "subtitle" to "@${it.username_}"
                 )
             }

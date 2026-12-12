@@ -1,5 +1,6 @@
 package ai.tambo.foundation.ngoma
 
+import ai.tambo.foundation.ngoma.bridge.AccountHandler
 import ai.tambo.foundation.ngoma.bridge.EventHub
 import ai.tambo.foundation.ngoma.bridge.MessagingHandler
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -12,6 +13,8 @@ class MainActivity : FlutterFragmentActivity() {
 
         val messagingEvents = EventHub(messenger, "com.ngoma/messaging/events")
         MessagingHandler(messagingEvents).register(messenger)
-        // AccountHandler(...).register(messenger)
+
+        val accountEvents = EventHub(messenger, "com.ngoma/account/events")
+        AccountHandler(applicationContext, accountEvents).register(messenger)
     }
 }
