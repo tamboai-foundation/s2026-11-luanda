@@ -12,6 +12,6 @@ class MainActivity : FlutterFragmentActivity() {
 
         val messagingEvents = EventHub(messenger, "com.ngoma/messaging/events")
         MessagingHandler(messagingEvents).register(messenger)
-        // AccountHandler(...).register(messenger)                  // Issaka
+        // AccountHandler(...).register(messenger)
     }
 }
