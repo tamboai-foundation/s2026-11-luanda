@@ -8,6 +8,7 @@ import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import java.util.UUID
+import kotlin.math.abs
 
 /**
  * Conversation + Message CRUD on TModeler. No Flutter code here.
@@ -35,8 +36,67 @@ object MessagingRepo {
         return me.lid()!!
     }
 
+    // ---------- Users ----------
+    fun users(): List<User> = userIndex.all()
+
+    fun getUser(userLid: Long): User =
+        User.tms.iget(userLid) ?: throw NgomaException("NOT_FOUND", "user $userLid")
+
+    /** Temporary helper until the account module creates users. */
+    fun createUser(userId: String, username: String): User {
+        val u = User().apply { userId_ = userId; username_ = username; createdAt_ = now() }
+        u.create()
+        userIndex.add(u.lid()!!)
+        return u
+    }
+
+    fun displayName(u: User): String =
+        "${u.firstName_} ${u.lastName_}".trim().ifBlank { u.username_ }
+
+    fun searchUsers(query: String, excludeLid: Long): List<User> =
+        users().filter {
+            it.lid() != excludeLid &&
+                (query.isBlank() || displayName(it).contains(query, ignoreCase = true) ||
+                    it.username_.contains(query, ignoreCase = true))
+        }
+
     // ---------- Conversation ----------
     fun conversations(): List<Conversation> = conversationIndex.all()
+
+    /** Ids from participants.ids come back with a minus sign, so we use abs(). */
+    fun participantLids(c: Conversation): Set<Long> = c.participants.ids.map { abs(it) }.toSet()
+
+    /** A private conversation between two people shows the other person's name. */
+    fun titleFor(c: Conversation, viewerLid: Long): String {
+        val others = participantLids(c) - viewerLid
+        if (c.conversationType_ == "private" && others.size == 1) {
+            return displayName(getUser(others.first()))
+        }
+        return c.title_
+    }
+
+    /** Returns the existing private conversation of the two users, or creates it. */
+    fun openDirect(meLid: Long, otherLid: Long): Conversation {
+        if (meLid == otherLid) throw NgomaException("VALIDATION_FAILED", "cannot talk to yourself")
+        val me = getUser(meLid)
+        val other = getUser(otherLid)
+        val pair = setOf(meLid, otherLid)
+        conversations()
+            .firstOrNull { it.conversationType_ == "private" && participantLids(it) == pair }
+            ?.let { return it }
+        val c = Conversation().apply {
+            conversationId_ = UUID.randomUUID().toString()
+            conversationType_ = "private"
+            title_ = displayName(other)
+            createdAt_ = now()
+        }
+        c.create()
+        c.participants.add(me)
+        c.participants.add(other)
+        c.update()
+        conversationIndex.add(c.lid()!!)
+        return c
+    }
 
     fun getConversation(conversationLid: Long): Conversation =
         Conversation.tms.iget(conversationLid)

@@ -21,7 +21,7 @@ Work in progress, not a finished version. It may change.
 Tested on device:
 - One record (`ModelField`): assign it (`msg.creator_ = user`) and read it with `msg.creator_?.lid()`.
 - Many records (`ListField`): `c.participants.add(user)` or `.remove(user)`, then `c.update()`. Read the ids with `c.participants.ids`. The result is still there after an app restart.
-- `participants.ids` returned the ids with a minus sign (`-2` for the user whose `lid()` is 2). Do not compare them directly with `lid()`.
+- `participants.ids` returned the ids with a minus sign (`-2` for the user whose `lid()` is 2). Use `abs()` to compare them with `lid()` (tested: participants [2, 4] matched users 2 and 4).
 
 ## Lists
 - Do **not** use `ibuild()`: it throws a NullPointerException when the table has rows.
