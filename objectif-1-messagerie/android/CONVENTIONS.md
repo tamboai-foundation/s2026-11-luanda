@@ -108,6 +108,7 @@ Rules:
 - Every account call returns the whole session snapshot: `status`, `user`, `destination`, `access`.
 - `phone`, `city`, `address`, `dob` and `gender` are empty because the User model has no such fields.
 - The OTP code is not checked (test only).
+- The phone number sent by the sign-up form is dropped for the same reason (it is not saved).
 
 Switch: the native account bridge is used only with `--dart-define=NGOMA_NATIVE_ACCOUNT=true`. The default is still the mock, so other modules are not affected.
 

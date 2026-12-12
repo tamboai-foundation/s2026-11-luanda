@@ -38,6 +38,7 @@ flutter run --dart-define=NGOMA_NATIVE_MESSAGING=true --dart-define=NGOMA_NATIVE
 
 - Account delete (the button uses the mock Users bridge)
 - Whether the sign-up code (OTP) is checked
+- Sign-up phone number: the app sends it, but it is not saved (the User model has no phone field)
 - Services, KYC, addresses
 - People screen (user search from the Users bridge)
 - Unread count, mute, archive, pin, groups, delete for me
