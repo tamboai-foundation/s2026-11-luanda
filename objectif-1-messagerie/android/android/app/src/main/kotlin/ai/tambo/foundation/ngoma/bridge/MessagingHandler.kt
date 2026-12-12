@@ -52,7 +52,7 @@ class MessagingHandler(private val events: EventHub) : BaseHandler("com.ngoma/me
         val byConversation = MessagingRepo.messages().groupBy { it.messaging_?.lid() }
         return page(
             MessagingRepo.conversations()
-                .filter { it.title_.orEmpty().contains(search, ignoreCase = true) }
+                .filter { MessagingRepo.isVisibleTo(it, me) && MessagingRepo.titleFor(it, me).contains(search, ignoreCase = true) }
                 .map { conversationMap(it, byConversation[it.lid()]?.lastOrNull(), me) }
         )
     }

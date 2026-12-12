@@ -42,6 +42,12 @@ object MessagingRepo {
     /** Ids from participants.ids come back with a minus sign, so we use abs(). */
     fun participantLids(c: Conversation): Set<Long> = c.participants.ids.map { abs(it) }.toSet()
 
+    /** Conversations with no participants (old test data) stay visible to everyone. */
+    fun isVisibleTo(c: Conversation, userLid: Long): Boolean {
+        val ids = participantLids(c)
+        return ids.isEmpty() || userLid in ids
+    }
+
     /** A private conversation between two people shows the other person's name. */
     fun titleFor(c: Conversation, viewerLid: Long): String {
         val others = participantLids(c) - viewerLid
@@ -82,6 +88,8 @@ object MessagingRepo {
             createdAt_ = now()
         }
         c.create()
+        c.participants.add(UserRepo.get(currentUserLid()))
+        c.update()
         conversationIndex.add(c.lid()!!)
         return c
     }
