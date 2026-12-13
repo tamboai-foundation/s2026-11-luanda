@@ -3,7 +3,9 @@ package ai.tambo.foundation.ngoma.bridge
 import ai.tambo.foundation.ngoma.models.User
 
 /** Channel wiring for com.ngoma/users. Rules live in UserRepo. */
-class UsersHandler : BaseHandler("com.ngoma/users") {
+class UsersHandler(
+    private val onAccountDeleted: (Long) -> Unit = {}
+) : BaseHandler("com.ngoma/users") {
 
     override fun handle(method: String, args: Map<String, Any?>): Any? = when (method) {
         "me" -> getMe()
@@ -38,6 +40,13 @@ class UsersHandler : BaseHandler("com.ngoma/users") {
             args["bio"]  as? String
         )
         return userMap(updated)
+    }
+
+    private fun deleteAccount(): Any? {
+        val me = Session.userLid ?: throw NgomaException("FORBIDDEN", "not logged in")
+        UserRepo.deleteUser(me)
+        onAccountDeleted(me)
+        return null
     }
 
     private fun userMap(u: User): Map<String, Any?> = mapOf(
