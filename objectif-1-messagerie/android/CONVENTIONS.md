@@ -79,10 +79,10 @@ class XxxHandler : BaseHandler("com.ngoma/xxx") {
 Points for the team to decide. No model has been changed.
 - `Media.createdAt` is a `TextField`; the other models with a date use `TimeField`.
 - `Media.fileSize` is a `TextField`; a size is a number.
-- `Post` has its own `FileField`, and `Media` also links files to a post. Choose one way.
+- `Post` has its own `FileField`, and `Media` also links files to a post. Chosen: `Media` (see "Posts module"). `Post.file` is not used.
 - `Media.post` has no list on the `Post` side.
 - `Message.messaging` points to a `Conversation`; the name `conversation` would be clearer.
-- `Message`, `Comment` and `Post` have `deletedAt`. Decide between soft delete and `idelete()` (messaging uses `idelete()`).
+- `Message`, `Comment` and `Post` have `deletedAt`. Decide between soft delete and `idelete()` (messaging uses `idelete()`). Posts use `idelete()`, comments use soft delete (see "Posts module").
 - `Conversation` has no creator or owner. Solved with `ConversationMember.role` (see "Conversation state" below), without changing `Conversation`.
 - `User.passwordHash` must never be sent to Flutter.
 - Both sides of a relation are declared (for example `Message.creator` and `User.messages`). Whether TModeler keeps them in sync is not tested.
@@ -134,3 +134,42 @@ Switch: the native account bridge is used only with `--dart-define=NGOMA_NATIVE_
 Known limits:
 - The Profile and People screens use `usersBridgeProvider` (`UsersBridge` in `social_bridge.dart`), which is still a mock. Profile update and delete account from those screens do not reach Kotlin yet.
 - Not done: account delete, services, KYC, addresses.
+
+## Posts module (`VideoBridge`, publications, likes, comments)
+
+Channel: `com.ngoma/posts`. No event channel: Dart loads everything again after each change.
+
+Files:
+- `bridge/PostRepo.kt`: all rules for Post, Like, Comment, CommentLike and Media.
+- `bridge/PostHandler.kt`: methods `loadAll`, `publish`, `editPost`, `removePost`, `toggleLike`, `addComment`, `editComment`, `removeComment`, `toggleCommentLike`.
+- `models/CommentLike.kt`: new model. `Like` only points to a Post, and TModeler cannot add a column to a table that already exists on the phones.
+- `lib/core/platform/social/social_bridge_native.dart`: `VideoBridgeNative`.
+
+Rules:
+- Only the author can edit or delete a post or a comment (`FORBIDDEN`).
+- A post needs a caption or a media (`VALIDATION_FAILED`).
+- The photo or video stays on the phone. `Media.mediaUrl` keeps its path, `Media.mediaType` is `image` or `video` (from the file extension).
+- Deleting a post deletes its likes, comments, comment likes and media (`idelete()`).
+- Deleting a comment is a soft delete: the text is erased and `deletedAt` is set, so its replies keep their place.
+- A reply to a reply is attached to the first comment (the screen shows one level).
+- A like is a toggle: one like per user and per post or comment.
+- "Edited" means `updatedAt` is set. `TimeField.get()` returns `null` when the date is empty (the `_` property throws).
+
+Why a cache in Dart: `VideoBridge` reads are synchronous (`feed()` returns a list), but a channel answers later. `VideoBridgeNative` keeps a copy, returns it at once, and calls `notifyListeners()` after each reload. `publish()` must return the post at once: it is shown with a temporary negative id until Kotlin has saved it.
+
+## Users module (Dart side)
+
+Kotlin side: `UsersHandler` on `com.ngoma/users` (PR #16 and #17), methods `me`, `users`, `user`, `updateMyProfile`, `deleteAccount`. Never sends `passwordHash`.
+
+Dart side: `UsersBridgeNative` in `social_bridge_native.dart`. It keeps a copy of `me` and `users`, like `VideoBridgeNative`.
+- `updateMyProfile` changes the copy at once, sends the change to Kotlin, then loads again.
+- `deleteAccount` waits for Kotlin. Kotlin then closes the session (`AccountHandler.clearSession`).
+- Not logged in: `me` answers `FORBIDDEN`, and the bridge keeps an empty user (id `-1`).
+
+Switches (the mock is still the default):
+
+```
+flutter run --dart-define=NGOMA_NATIVE_ACCOUNT=true --dart-define=NGOMA_NATIVE_USERS=true --dart-define=NGOMA_NATIVE_POSTS=true
+```
+
+The native bridges are made again when the logged-in user changes.

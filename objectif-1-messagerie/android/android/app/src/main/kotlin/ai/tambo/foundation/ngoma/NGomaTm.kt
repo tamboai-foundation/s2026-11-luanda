@@ -9,6 +9,7 @@ import ai.tambo.foundation.ngoma.models.Post
 import ai.tambo.foundation.ngoma.models.Media
 import ai.tambo.foundation.ngoma.models.Like
 import ai.tambo.foundation.ngoma.models.Comment
+import ai.tambo.foundation.ngoma.models.CommentLike
 
 import ai.tambo.tmodeler.db.Tcontext
 import ai.tambo.tmodeler.db.Tdb
@@ -46,5 +47,6 @@ object NGomaTm {
         Media.tms.commit()
         Like.tms.commit()
         Comment.tms.commit()
+        CommentLike.tms.commit()
     }
 }
