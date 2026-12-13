@@ -100,6 +100,10 @@ class AccountHandler(context: Context, private val events: EventHub) : BaseHandl
         )
     }
 
+    fun clearSession() {
+        signIn(null)
+    }
+
     // phone, city, address, dob and gender are empty: the User model has no such fields.
     private fun userMap(u: User): Map<String, Any?> = mapOf(
         "id" to u.lid(),
