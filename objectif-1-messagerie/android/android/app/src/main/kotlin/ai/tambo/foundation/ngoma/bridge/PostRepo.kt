@@ -44,11 +44,11 @@ object PostRepo {
 
     /** Path of the photo or video on the phone, "" for a text-only post. */
     fun mediaPath(postLid: Long): String =
-        mediaIndex.all().firstOrNull { it.post_?.lid() == postLid }?.mediaUrl_.orEmpty()
+        mediaIndex.all().firstOrNull { it.post.get()?.lid() == postLid }?.mediaUrl_.orEmpty()
 
     /** Ids of the users who liked the post. */
     fun likesOf(postLid: Long): Set<Long> =
-        likeIndex.all().filter { it.post_?.lid() == postLid }.mapNotNull { it.creator_?.lid() }.toSet()
+        likeIndex.all().filter { it.post.get()?.lid() == postLid }.mapNotNull { it.creator.get()?.lid() }.toSet()
 
     // ---------- Post: create / edit / delete ----------
     fun publish(authorLid: Long, caption: String, mediaPath: String): Post {
@@ -85,7 +85,7 @@ object PostRepo {
     }
 
     private fun requirePostAuthor(p: Post, userLid: Long) {
-        if (p.creator_?.lid() != userLid) {
+        if (p.creator.get()?.lid() != userLid) {
             throw NgomaException("FORBIDDEN", "only the author can change this post")
         }
     }
@@ -108,12 +108,12 @@ object PostRepo {
         val p = getPost(postLid)
         requirePostAuthor(p, userLid)
         commentsOf(postLid).forEach { deleteCommentForGood(it) }
-        likeIndex.all().filter { it.post_?.lid() == postLid }.forEach {
+        likeIndex.all().filter { it.post.get()?.lid() == postLid }.forEach {
             val id = it.lid()!!
             it.idelete()
             likeIndex.remove(id)
         }
-        mediaIndex.all().filter { it.post_?.lid() == postLid }.forEach {
+        mediaIndex.all().filter { it.post.get()?.lid() == postLid }.forEach {
             val id = it.lid()!!
             it.idelete()
             mediaIndex.remove(id)
@@ -125,7 +125,7 @@ object PostRepo {
     /** Likes the post, or removes the like if the user already liked it. */
     fun toggleLike(postLid: Long, userLid: Long) {
         val post = getPost(postLid)
-        val existing = likeIndex.all().firstOrNull { it.post_?.lid() == postLid && it.creator_?.lid() == userLid }
+        val existing = likeIndex.all().firstOrNull { it.post.get()?.lid() == postLid && it.creator.get()?.lid() == userLid }
         if (existing != null) {
             val id = existing.lid()!!
             existing.idelete()
@@ -147,7 +147,7 @@ object PostRepo {
 
     /** Comments of the post, oldest first. */
     fun commentsOf(postLid: Long): List<Comment> =
-        comments().filter { it.post_?.lid() == postLid }.sortedBy { it.lid() }
+        comments().filter { it.post.get()?.lid() == postLid }.sortedBy { it.lid() }
 
     fun getComment(commentLid: Long): Comment =
         Comment.tms.iget(commentLid) ?: throw NgomaException("NOT_FOUND", "comment $commentLid")
@@ -157,7 +157,7 @@ object PostRepo {
     fun isDeleted(c: Comment): Boolean = c.deletedAt.get() != null
 
     fun commentLikesOf(commentLid: Long): Set<Long> =
-        commentLikeIndex.all().filter { it.comment_?.lid() == commentLid }.mapNotNull { it.creator_?.lid() }.toSet()
+        commentLikeIndex.all().filter { it.comment.get()?.lid() == commentLid }.mapNotNull { it.creator.get()?.lid() }.toSet()
 
     // ---------- Comment: create / edit / delete ----------
     fun addComment(postLid: Long, authorLid: Long, text: String, parentLid: Long?): Comment {
@@ -166,8 +166,8 @@ object PostRepo {
         val post = getPost(postLid)
         // The screen shows one level of replies: a reply to a reply goes under the first comment.
         val parent = parentLid?.let { getComment(it) }?.let { p ->
-            if (p.post_?.lid() != postLid) throw NgomaException("VALIDATION_FAILED", "parent is on another post")
-            p.parentComment_?.lid()?.let { getComment(it) } ?: p
+            if (p.post.get()?.lid() != postLid) throw NgomaException("VALIDATION_FAILED", "parent is on another post")
+            p.parentComment.get()?.lid()?.let { getComment(it) } ?: p
         }
         val comment = Comment().apply {
             commentId_ = UUID.randomUUID().toString()
@@ -183,7 +183,7 @@ object PostRepo {
     }
 
     private fun requireCommentAuthor(c: Comment, userLid: Long) {
-        if (c.creator_?.lid() != userLid) {
+        if (c.creator.get()?.lid() != userLid) {
             throw NgomaException("FORBIDDEN", "only the author can change this comment")
         }
         if (isDeleted(c)) throw NgomaException("NOT_FOUND", "comment ${c.lid()} is deleted")
@@ -212,7 +212,7 @@ object PostRepo {
     /** Used when the whole post is deleted. */
     private fun deleteCommentForGood(c: Comment) {
         val id = c.lid()!!
-        commentLikeIndex.all().filter { it.comment_?.lid() == id }.forEach {
+        commentLikeIndex.all().filter { it.comment.get()?.lid() == id }.forEach {
             val likeId = it.lid()!!
             it.idelete()
             commentLikeIndex.remove(likeId)
@@ -225,7 +225,7 @@ object PostRepo {
         val comment = getComment(commentLid)
         if (isDeleted(comment)) throw NgomaException("NOT_FOUND", "comment $commentLid is deleted")
         val existing = commentLikeIndex.all()
-            .firstOrNull { it.comment_?.lid() == commentLid && it.creator_?.lid() == userLid }
+            .firstOrNull { it.comment.get()?.lid() == commentLid && it.creator.get()?.lid() == userLid }
         if (existing != null) {
             val id = existing.lid()!!
             existing.idelete()

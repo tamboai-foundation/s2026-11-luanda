@@ -154,6 +154,7 @@ Rules:
 - A reply to a reply is attached to the first comment (the screen shows one level).
 - A like is a toggle: one like per user and per post or comment.
 - "Edited" means `updatedAt` is set. `TimeField.get()` returns `null` when the date is empty (the `_` property throws).
+- The `_` property is `get()!!`: it throws a `NullPointerException` when the field is empty, also for a relation (`ModelField`). A first-level comment has no `parentComment`, so relations are read with `.get()?.` (for example `c.parentComment.get()?.lid()`), never `c.parentComment_?.lid()`.
 
 Why a cache in Dart: `VideoBridge` reads are synchronous (`feed()` returns a list), but a channel answers later. `VideoBridgeNative` keeps a copy, returns it at once, and calls `notifyListeners()` after each reload. `publish()` must return the post at once: it is shown with a temporary negative id until Kotlin has saved it.
 

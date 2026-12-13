@@ -46,7 +46,7 @@ class PostHandler : BaseHandler("com.ngoma/posts") {
         val id = p.lid()!!
         return mapOf(
             "id" to id,
-            "authorId" to p.creator_?.lid(),
+            "authorId" to p.creator.get()?.lid(),
             "caption" to p.caption_,
             "mediaPath" to PostRepo.mediaPath(id),
             "time" to p.createdAt.get()?.toString(),
@@ -59,11 +59,11 @@ class PostHandler : BaseHandler("com.ngoma/posts") {
         val id = c.lid()!!
         return mapOf(
             "id" to id,
-            "postId" to c.post_?.lid(),
-            "authorId" to c.creator_?.lid(),
+            "postId" to c.post.get()?.lid(),
+            "authorId" to c.creator.get()?.lid(),
             "text" to c.content_,
             "time" to c.createdAt.get()?.toString(),
-            "parentId" to c.parentComment_?.lid(),
+            "parentId" to c.parentComment.get()?.lid(),
             "edited" to PostRepo.isEdited(c),
             "deleted" to PostRepo.isDeleted(c),
             "likes" to PostRepo.commentLikesOf(id).toList()
