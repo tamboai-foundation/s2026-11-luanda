@@ -4,6 +4,7 @@ import ai.tambo.foundation.ngoma.models.Conversation
 import ai.tambo.foundation.ngoma.models.Message
 import ai.tambo.foundation.ngoma.models.User
 import ai.tambo.tmodeler.ms.ext.iget
+import kotlin.math.abs
 
 /** Channel wiring for com.ngoma/messaging. Business rules live in MessagingRepo. */
 class MessagingHandler(private val events: EventHub) : BaseHandler("com.ngoma/messaging") {
@@ -14,11 +15,12 @@ class MessagingHandler(private val events: EventHub) : BaseHandler("com.ngoma/me
     // Dart shows a button only when its feature is in this list.
     private val features = listOf(
         "edit", "deleteForEveryone", "newConversation",
-        "mute", "archive", "pin", "markUnread", "block", "report", "search"
+        "mute", "archive", "pin", "markUnread", "block", "report", "search",
+        "reply", "react"
     )
 
     override fun handle(method: String, args: Map<String, Any?>): Any? = when (method) {
-        "getCapabilities" -> mapOf("features" to features, "reactions" to emptyList<String>())
+        "getCapabilities" -> mapOf("features" to features, "reactions" to ReplyRepo.REACTION_KEYS)
         "loadConversations" -> loadConversations(args)
         "searchRecipients" -> searchRecipients(args)
         "openDirectConversation" -> openDirectConversation(args)
@@ -43,6 +45,7 @@ class MessagingHandler(private val events: EventHub) : BaseHandler("com.ngoma/me
         "sendMessage" -> sendMessage(args)
         "editMessage" -> editMessage(args)
         "deleteMessage" -> deleteMessage(args)
+        "reactToMessage" -> reactToMessage(args)
         "getUnreadCountsByKind" -> emptyMap<String, Int>()
         else -> throw NgomaException("NOT_IMPLEMENTED")
     }
@@ -61,7 +64,7 @@ class MessagingHandler(private val events: EventHub) : BaseHandler("com.ngoma/me
         val unreadOnly = args["unreadOnly"] == true
         val search = (args["search"] as? String).orEmpty()
         val me = MessagingRepo.currentUserLid()
-        val byConversation = MessagingRepo.messages().groupBy { it.messaging_?.lid() }
+        val byConversation = MessagingRepo.messages().groupBy { it.messaging.get()?.lid() }
         val items = MessagingRepo.conversations()
             .filter { MessagingRepo.isVisibleTo(it, me) && MessagingRepo.titleFor(it, me).contains(search, ignoreCase = true) }
             .map { conversationMap(it, byConversation[it.lid()]?.lastOrNull(), me) }
@@ -93,7 +96,7 @@ class MessagingHandler(private val events: EventHub) : BaseHandler("com.ngoma/me
             "subtitle" to "",
             "lastMessage" to last?.content_,
             "lastMessageAt" to last?.sentAt_?.toString(),
-            "lastMessageIsMine" to (last != null && last.creator_?.lid() == me),
+            "lastMessageIsMine" to (last != null && last.creator.get()?.lid() == me),
             "unreadCount" to MessagingRepo.unreadCount(id, me, state),
             "isMarkedUnread" to state.markedUnread_,
             "isMuted" to state.muted_,
@@ -203,7 +206,11 @@ class MessagingHandler(private val events: EventHub) : BaseHandler("com.ngoma/me
     private fun sendMessage(args: Map<String, Any?>): Map<String, Any?> {
         val conversationId = args.int("conversationId").toLong()
         val me = MessagingRepo.currentUserLid()
+        val replyToId = (args["replyToId"] as? Number)?.toLong()
+        // Checked before sending, so a wrong quote does not leave a message behind.
+        if (replyToId != null) MessagingRepo.requireInConversation(replyToId, conversationId)
         val message = MessagingRepo.sendMessage(conversationId, me, args["text"] as? String ?: "")
+        if (replyToId != null) ReplyRepo.linkReply(message, replyToId, conversationId)
         (args["clientMessageId"] as? Number)?.let { clientIds[message.lid()!!] = it.toLong() }
         changed(conversationId)
         return messageMap(message, conversationId, me)
@@ -232,10 +239,52 @@ class MessagingHandler(private val events: EventHub) : BaseHandler("com.ngoma/me
         return null // the channel cannot encode Unit
     }
 
+    /** Sets, replaces or (key null) removes my reaction, and returns the message. */
+    private fun reactToMessage(args: Map<String, Any?>): Map<String, Any?> {
+        val conversationId = args.int("conversationId").toLong()
+        val messageId = args.int("messageId").toLong()
+        val me = MessagingRepo.currentUserLid()
+        ReplyRepo.react(conversationId, messageId, me, args["key"] as? String)
+        events.emit("messages:$conversationId")
+        return messageMap(MessagingRepo.getMessage(messageId), conversationId, me)
+    }
+
+    /** The quoted message above a reply. A deleted one shows "Message supprimé". */
+    private fun quoteMap(messageId: Long, me: Long): Map<String, Any?>? {
+        val link = ReplyRepo.replyOf(messageId) ?: return null
+        val quoted = link.repliedTo.get()
+            ?: return mapOf(
+                // The relation keeps the id (with a minus sign) even after the message is deleted.
+                "id" to abs(link.repliedTo.dep.get() ?: 0L),
+                "senderLabel" to "",
+                "preview" to "Message supprimé"
+            )
+        val authorId = quoted.creator.get()?.lid()
+        val sender = when {
+            authorId == me -> "Vous"
+            authorId == null -> MessagingRepo.DELETED_ACCOUNT
+            else -> User.tms.iget(authorId)?.let { UserRepo.displayName(it) } ?: MessagingRepo.DELETED_ACCOUNT
+        }
+        return mapOf("id" to quoted.lid(), "senderLabel" to sender, "preview" to quoted.content_)
+    }
+
+    /** One entry per key: how many people chose it, and whether I did. */
+    private fun reactionsMap(messageId: Long, me: Long): List<Map<String, Any?>> =
+        ReplyRepo.reactionsOf(messageId)
+            .groupBy { it.reactionKey_ }
+            .map { (key, list) ->
+                mapOf(
+                    "key" to key,
+                    "count" to list.size,
+                    "isMine" to list.any { it.user.get()?.lid() == me }
+                )
+            }
+
     private fun messageMap(m: Message, conversationId: Long, me: Long): Map<String, Any?> {
         val id = m.lid()!!
-        val authorId = m.creator_?.lid()
+        val authorId = m.creator.get()?.lid()
         val mine = authorId == me
+        val quote = quoteMap(id, me)
         return mapOf(
             "id" to id,
             "clientMessageId" to clientIds[id],
@@ -248,7 +297,10 @@ class MessagingHandler(private val events: EventHub) : BaseHandler("com.ngoma/me
             "editedAt" to runCatching { m.updatedAt_?.toString() }.getOrNull(),
             "delivery" to "sent",
             "canEdit" to mine,
-            "canDeleteForEveryone" to mine
+            "canDeleteForEveryone" to mine,
+            "replyToId" to quote?.get("id"),
+            "replyTo" to quote,
+            "reactions" to reactionsMap(id, me)
         )
     }
 
