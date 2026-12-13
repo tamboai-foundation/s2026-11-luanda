@@ -12,6 +12,7 @@ class UsersHandler(
         "users" -> listUsers(args)
         "user" -> getUser(args)
         "updateMyProfile" -> updateMyProfile(args)
+        "deleteAccount" -> deleteAccount()
         else -> throw NgomaException("NOT_IMPLEMENTED")
     }
 
