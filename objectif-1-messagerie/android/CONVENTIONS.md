@@ -79,11 +79,11 @@ class XxxHandler : BaseHandler("com.ngoma/xxx") {
 Points for the team to decide. No model has been changed.
 - `Media.createdAt` is a `TextField`; the other models with a date use `TimeField`.
 - `Media.fileSize` is a `TextField`; a size is a number.
-- `Post` has its own `FileField`, and `Media` also links files to a post. Choose one way.
+- `Post` has its own `FileField`, and `Media` also links files to a post. Chosen: `Media` (see "Posts module"). `Post.file` is not used.
 - `Media.post` has no list on the `Post` side.
 - `Message.messaging` points to a `Conversation`; the name `conversation` would be clearer.
-- `Message`, `Comment` and `Post` have `deletedAt`. Decide between soft delete and `idelete()` (messaging uses `idelete()`).
-- `Conversation` has no creator or owner, so there is no rule for who may rename or delete it.
+- `Message`, `Comment` and `Post` have `deletedAt`. Decide between soft delete and `idelete()` (messaging uses `idelete()`). Posts use `idelete()`, comments use soft delete (see "Posts module").
+- `Conversation` has no creator or owner. Solved with `ConversationMember.role` (see "Conversation state" below), without changing `Conversation`.
 - `User.passwordHash` must never be sent to Flutter.
 - Both sides of a relation are declared (for example `Message.creator` and `User.messages`). Whether TModeler keeps them in sync is not tested.
 - `Note` is only an example model.
@@ -91,6 +91,42 @@ Points for the team to decide. No model has been changed.
 ## Never commit
 - `TmSmokeTest.kt`
 - The `TmSmokeTest.run()` line in `NGomaApplication.kt`
+
+## Conversation state (`ConversationMember`)
+
+Model `models/ConversationMember.kt`: one row per (conversation, user). Mute, archive, pin, block and read state belong to one person, not to the conversation (when Alice archives a conversation, Bob still sees it).
+
+Fields: `role` (`owner` or `member`), `muted`, `archived`, `pinned`, `blocked`, `markedUnread`, `lastReadMessageId`, `conversation`, `user`.
+
+Rules (in `MessagingRepo`):
+- `member(c, userLid)` finds the row or creates it, so conversations made before this model also work.
+- Only a participant can change their own state (`FORBIDDEN` otherwise).
+- Unread = messages from the other people whose id is bigger than `lastReadMessageId`. Message ids grow with time, so no date comparison is needed.
+- The badge (`getUnreadCount`) counts every conversation except the archived ones. A conversation marked unread with no new message counts as 1.
+- When one participant blocks a conversation, nobody can send in it (`FORBIDDEN`). Only the person who blocked sees it as blocked and can unblock it.
+- The person who creates a group conversation (`createConversation`) is its `owner`: only the owner can rename or delete it. A private conversation has no owner.
+- Reports are checked (`spam`, `harassment`, `fraud`, `inappropriate`, `other`) but not stored: there is no Report model.
+
+Channel methods: `setMuted`, `setArchived`, `setPinned`, `setBlocked` (arguments `conversationId`, `value`), `markConversationRead`, `markConversationUnread`, `getUnreadCount`, `reportConversation`, `searchMessages`. The list (`loadConversations`) follows `archived` and `unreadOnly`, and shows pinned conversations first.
+
+`BoolField` tested on the emulator: values are saved and read back after a restart.
+
+## Replies and reactions (`MessageReply`, `MessageReaction`)
+
+`Message` has no field for "answers that message" or for reactions, and TModeler cannot add a column to a table that already exists on the phones. So there are two new tables:
+- `models/MessageReply.kt`: `message` (the reply) and `repliedTo` (the quoted message).
+- `models/MessageReaction.kt`: `message`, `user` and `reactionKey`. One row per user and per message.
+
+Rules (in `bridge/ReplyRepo.kt`):
+- A reply quotes a message of the same conversation (`NOT_FOUND` otherwise). This is checked before the message is sent, so a wrong quote leaves nothing behind.
+- One reaction per user and per message: reacting again replaces it, `key` null removes it. Tapping my own reaction sends null (done by Dart).
+- A key is a name from `ReplyRepo.REACTION_KEYS` (`like`, `heart`, `laugh`, `wow`, `sad`, `fire`) or one emoji (`VALIDATION_FAILED` otherwise). The screen lets the user type any emoji.
+- Only a participant can react, and nobody can react in a blocked conversation (`FORBIDDEN`).
+- Deleting a message deletes its reactions and its own reply link. A reply that quoted it stays and shows "Message supprimé".
+
+Channel: `sendMessage` takes `replyToId`, new method `reactToMessage` (`conversationId`, `messageId`, `key`). Each message sent to Dart has `replyToId`, `replyTo` (`id`, `senderLabel`, `preview`) and `reactions` (`key`, `count`, `isMine`). Features `reply` and `react` are on.
+
+Deleted account: the conversation stays and its title is "Compte supprimé" (`MessagingRepo.DELETED_ACCOUNT`). Relations are read with `.get()?.`, so messages of a deleted user do not break the list.
 
 ## Account module (login and session)
 
@@ -115,3 +151,43 @@ Switch: the native account bridge is used only with `--dart-define=NGOMA_NATIVE_
 Known limits:
 - The Profile and People screens use `usersBridgeProvider` (`UsersBridge` in `social_bridge.dart`), which is still a mock. Profile update and delete account from those screens do not reach Kotlin yet.
 - Not done: account delete, services, KYC, addresses.
+
+## Posts module (`VideoBridge`, publications, likes, comments)
+
+Channel: `com.ngoma/posts`. No event channel: Dart loads everything again after each change.
+
+Files:
+- `bridge/PostRepo.kt`: all rules for Post, Like, Comment, CommentLike and Media.
+- `bridge/PostHandler.kt`: methods `loadAll`, `publish`, `editPost`, `removePost`, `toggleLike`, `addComment`, `editComment`, `removeComment`, `toggleCommentLike`.
+- `models/CommentLike.kt`: new model. `Like` only points to a Post, and TModeler cannot add a column to a table that already exists on the phones.
+- `lib/core/platform/social/social_bridge_native.dart`: `VideoBridgeNative`.
+
+Rules:
+- Only the author can edit or delete a post or a comment (`FORBIDDEN`).
+- A post needs a caption or a media (`VALIDATION_FAILED`).
+- The photo or video stays on the phone. `Media.mediaUrl` keeps its path, `Media.mediaType` is `image` or `video` (from the file extension).
+- Deleting a post deletes its likes, comments, comment likes and media (`idelete()`).
+- Deleting a comment is a soft delete: the text is erased and `deletedAt` is set, so its replies keep their place.
+- A reply to a reply is attached to the first comment (the screen shows one level).
+- A like is a toggle: one like per user and per post or comment.
+- "Edited" means `updatedAt` is set. `TimeField.get()` returns `null` when the date is empty (the `_` property throws).
+- The `_` property is `get()!!`: it throws a `NullPointerException` when the field is empty, also for a relation (`ModelField`). A first-level comment has no `parentComment`, so relations are read with `.get()?.` (for example `c.parentComment.get()?.lid()`), never `c.parentComment_?.lid()`.
+
+Why a cache in Dart: `VideoBridge` reads are synchronous (`feed()` returns a list), but a channel answers later. `VideoBridgeNative` keeps a copy, returns it at once, and calls `notifyListeners()` after each reload. `publish()` must return the post at once: it is shown with a temporary negative id until Kotlin has saved it.
+
+## Users module (Dart side)
+
+Kotlin side: `UsersHandler` on `com.ngoma/users` (PR #16 and #17), methods `me`, `users`, `user`, `updateMyProfile`, `deleteAccount`. Never sends `passwordHash`.
+
+Dart side: `UsersBridgeNative` in `social_bridge_native.dart`. It keeps a copy of `me` and `users`, like `VideoBridgeNative`.
+- `updateMyProfile` changes the copy at once, sends the change to Kotlin, then loads again.
+- `deleteAccount` waits for Kotlin. Kotlin then closes the session (`AccountHandler.clearSession`).
+- Not logged in: `me` answers `FORBIDDEN`, and the bridge keeps an empty user (id `-1`).
+
+Switches (the mock is still the default):
+
+```
+flutter run --dart-define=NGOMA_NATIVE_ACCOUNT=true --dart-define=NGOMA_NATIVE_USERS=true --dart-define=NGOMA_NATIVE_POSTS=true
+```
+
+The native bridges are made again when the logged-in user changes.
