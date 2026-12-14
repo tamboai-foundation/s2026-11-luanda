@@ -83,7 +83,7 @@ Points for the team to decide. No model has been changed.
 - `Media.post` has no list on the `Post` side.
 - `Message.messaging` points to a `Conversation`; the name `conversation` would be clearer.
 - `Message`, `Comment` and `Post` have `deletedAt`. Decide between soft delete and `idelete()` (messaging uses `idelete()`).
-- `Conversation` has no creator or owner, so there is no rule for who may rename or delete it.
+- `Conversation` has no creator or owner. Solved with `ConversationMember.role` (see "Conversation state" below), without changing `Conversation`.
 - `User.passwordHash` must never be sent to Flutter.
 - Both sides of a relation are declared (for example `Message.creator` and `User.messages`). Whether TModeler keeps them in sync is not tested.
 - `Note` is only an example model.
@@ -91,6 +91,25 @@ Points for the team to decide. No model has been changed.
 ## Never commit
 - `TmSmokeTest.kt`
 - The `TmSmokeTest.run()` line in `NGomaApplication.kt`
+
+## Conversation state (`ConversationMember`)
+
+Model `models/ConversationMember.kt`: one row per (conversation, user). Mute, archive, pin, block and read state belong to one person, not to the conversation (when Alice archives a conversation, Bob still sees it).
+
+Fields: `role` (`owner` or `member`), `muted`, `archived`, `pinned`, `blocked`, `markedUnread`, `lastReadMessageId`, `conversation`, `user`.
+
+Rules (in `MessagingRepo`):
+- `member(c, userLid)` finds the row or creates it, so conversations made before this model also work.
+- Only a participant can change their own state (`FORBIDDEN` otherwise).
+- Unread = messages from the other people whose id is bigger than `lastReadMessageId`. Message ids grow with time, so no date comparison is needed.
+- The badge (`getUnreadCount`) counts every conversation except the archived ones. A conversation marked unread with no new message counts as 1.
+- When one participant blocks a conversation, nobody can send in it (`FORBIDDEN`). Only the person who blocked sees it as blocked and can unblock it.
+- The person who creates a group conversation (`createConversation`) is its `owner`: only the owner can rename or delete it. A private conversation has no owner.
+- Reports are checked (`spam`, `harassment`, `fraud`, `inappropriate`, `other`) but not stored: there is no Report model.
+
+Channel methods: `setMuted`, `setArchived`, `setPinned`, `setBlocked` (arguments `conversationId`, `value`), `markConversationRead`, `markConversationUnread`, `getUnreadCount`, `reportConversation`, `searchMessages`. The list (`loadConversations`) follows `archived` and `unreadOnly`, and shows pinned conversations first.
+
+`BoolField` tested on the emulator: values are saved and read back after a restart.
 
 ## Account module (login and session)
 

@@ -1,6 +1,7 @@
 package ai.tambo.foundation.ngoma.bridge
 
 import ai.tambo.foundation.ngoma.models.Conversation
+import ai.tambo.foundation.ngoma.models.ConversationMember
 import ai.tambo.foundation.ngoma.models.Message
 import ai.tambo.tmodeler.ms.ext.iget
 import kotlinx.datetime.Clock
@@ -10,7 +11,8 @@ import java.util.UUID
 import kotlin.math.abs
 
 /**
- * Conversation + Message CRUD on TModeler. No Flutter code here.
+ * Conversation + Message CRUD on TModeler, and each user's state in a conversation
+ * (ConversationMember). No Flutter code here.
  * Conventions:
  *  - ids are Long, read with lid() (never id_)
  *  - single record: Model.tms.iget(id) (null if missing)
@@ -21,6 +23,9 @@ object MessagingRepo {
 
     private val conversationIndex = IdIndex { id -> Conversation.tms.iget(id) }
     private val messageIndex = IdIndex { id -> Message.tms.iget(id) }
+    private val memberIndex = IdIndex { id -> ConversationMember.tms.iget(id) }
+
+    val REPORT_REASONS = setOf("spam", "harassment", "fraud", "inappropriate", "other")
 
     private fun now() = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
 
@@ -77,6 +82,9 @@ object MessagingRepo {
         c.participants.add(other)
         c.update()
         conversationIndex.add(c.lid()!!)
+        // A private conversation has no owner: both people have the same rights.
+        member(c, meLid)
+        member(c, otherLid)
         return c
     }
 
@@ -88,25 +96,46 @@ object MessagingRepo {
             createdAt_ = now()
         }
         c.create()
-        c.participants.add(UserRepo.get(currentUserLid()))
+        val me = currentUserLid()
+        c.participants.add(UserRepo.get(me))
         c.update()
         conversationIndex.add(c.lid()!!)
+        val owner = member(c, me)
+        owner.role_ = "owner"
+        owner.update()
         return c
     }
 
-    // Conversation has no owner field yet, so there is no permission check here.
-    fun updateConversation(conversationLid: Long, newTitle: String): Conversation {
+    /**
+     * Only the owner may rename or delete a conversation.
+     * Conversations without an owner (private ones, old test data) stay open to every participant.
+     */
+    private fun requireOwner(c: Conversation, userLid: Long) {
+        val owners = membersOf(c.lid()!!).filter { it.role_ == "owner" }.map { it.user_?.lid() }
+        if (owners.isNotEmpty() && userLid !in owners) {
+            throw NgomaException("FORBIDDEN", "only the owner can change this conversation")
+        }
+    }
+
+    fun updateConversation(conversationLid: Long, userLid: Long, newTitle: String): Conversation {
         if (newTitle.isBlank()) throw NgomaException("VALIDATION_FAILED", "title is empty")
         val c = getConversation(conversationLid)
+        requireOwner(c, userLid)
         c.title_ = newTitle
         c.updatedAt_ = now()
         c.update()
         return c
     }
 
-    /** Deletes the conversation and its messages. */
-    fun deleteConversation(conversationLid: Long) {
+    /** Deletes the conversation, its messages and the members' states. */
+    fun deleteConversation(conversationLid: Long, userLid: Long) {
         val c = getConversation(conversationLid)
+        requireOwner(c, userLid)
+        membersOf(conversationLid).forEach {
+            val id = it.lid()!!
+            it.idelete()
+            memberIndex.remove(id)
+        }
         messagesOf(conversationLid).forEach {
             val id = it.lid()!!
             it.idelete()
@@ -114,6 +143,97 @@ object MessagingRepo {
         }
         c.idelete()
         conversationIndex.remove(conversationLid)
+    }
+
+    // ---------- Member state (mute, archive, pin, block, read) ----------
+    fun membersOf(conversationLid: Long): List<ConversationMember> =
+        memberIndex.all().filter { it.conversation_?.lid() == conversationLid }
+
+    /**
+     * The state of this user in this conversation. Created on first use, so
+     * conversations made before this model existed also get one.
+     */
+    fun member(c: Conversation, userLid: Long): ConversationMember {
+        val conversationLid = c.lid()!!
+        membersOf(conversationLid).firstOrNull { it.user_?.lid() == userLid }?.let { return it }
+        val m = ConversationMember().apply {
+            memberId_ = UUID.randomUUID().toString()
+            conversation_ = c
+            user_ = UserRepo.get(userLid)
+            createdAt_ = now()
+        }
+        m.create()
+        memberIndex.add(m.lid()!!)
+        return m
+    }
+
+    /** Only a participant can change their state in a conversation. */
+    private fun myMember(conversationLid: Long, userLid: Long): ConversationMember {
+        val c = getConversation(conversationLid)
+        if (!isVisibleTo(c, userLid)) throw NgomaException("FORBIDDEN", "not a participant")
+        return member(c, userLid)
+    }
+
+    /** Changes one state of the user and saves it. */
+    private fun changeMember(conversationLid: Long, userLid: Long, change: ConversationMember.() -> Unit): ConversationMember {
+        val m = myMember(conversationLid, userLid)
+        m.change()
+        m.updatedAt_ = now()
+        m.update()
+        return m
+    }
+
+    fun setMuted(conversationLid: Long, userLid: Long, value: Boolean) =
+        changeMember(conversationLid, userLid) { muted_ = value }
+
+    fun setArchived(conversationLid: Long, userLid: Long, value: Boolean) =
+        changeMember(conversationLid, userLid) { archived_ = value }
+
+    fun setPinned(conversationLid: Long, userLid: Long, value: Boolean) =
+        changeMember(conversationLid, userLid) { pinned_ = value }
+
+    fun setBlocked(conversationLid: Long, userLid: Long, value: Boolean) =
+        changeMember(conversationLid, userLid) { blocked_ = value }
+
+    /** Everything up to the last message is read. */
+    fun markRead(conversationLid: Long, userLid: Long) {
+        val last = messagesOf(conversationLid).lastOrNull()?.lid() ?: 0L
+        changeMember(conversationLid, userLid) {
+            lastReadMessageId_ = last
+            markedUnread_ = false
+        }
+    }
+
+    fun markUnread(conversationLid: Long, userLid: Long) =
+        changeMember(conversationLid, userLid) { markedUnread_ = true }
+
+    /** Messages from the other people sent after the last one I read. */
+    fun unreadCount(conversationLid: Long, userLid: Long, member: ConversationMember?): Int {
+        val lastRead = member?.lastReadMessageId_ ?: 0L
+        return messagesOf(conversationLid).count {
+            it.creator_?.lid() != userLid && it.lid()!! > lastRead
+        }
+    }
+
+    /** Total for the badge. Archived conversations are not counted. */
+    fun totalUnread(userLid: Long): Int =
+        conversations().filter { isVisibleTo(it, userLid) }.sumOf { c ->
+            val m = member(c, userLid)
+            if (m.archived_) 0
+            else unreadCount(c.lid()!!, userLid, m).let { if (it == 0 && m.markedUnread_) 1 else it }
+        }
+
+    /** True when one of the participants has blocked the conversation: nobody can write in it. */
+    fun isBlocked(conversationLid: Long): Boolean = membersOf(conversationLid).any { it.blocked_ }
+
+    /**
+     * Reports are not stored yet (there is no Report model): the reason is only checked.
+     * The Dart screen only needs the call to succeed.
+     */
+    fun report(conversationLid: Long, userLid: Long, reason: String, messageLid: Long?) {
+        if (reason !in REPORT_REASONS) throw NgomaException("VALIDATION_FAILED", "unknown reason $reason")
+        myMember(conversationLid, userLid)
+        if (messageLid != null) requireInConversation(messageLid, conversationLid)
     }
 
     // ---------- Message: read ----------
@@ -127,6 +247,13 @@ object MessagingRepo {
     fun getMessage(messageLid: Long): Message =
         Message.tms.iget(messageLid) ?: throw NgomaException("NOT_FOUND", "message $messageLid")
 
+    /** Messages of the conversation that contain the text, newest first. */
+    fun searchMessages(conversationLid: Long, query: String): List<Message> {
+        val term = query.trim()
+        if (term.isEmpty()) return emptyList()
+        return messagesOf(conversationLid).filter { it.content_.contains(term, ignoreCase = true) }.reversed()
+    }
+
     fun requireInConversation(messageLid: Long, conversationLid: Long) {
         if (getMessage(messageLid).messaging_?.lid() != conversationLid) {
             throw NgomaException("NOT_FOUND", "message $messageLid")
@@ -137,6 +264,7 @@ object MessagingRepo {
     fun sendMessage(conversationLid: Long, authorLid: Long, text: String): Message {
         if (text.isBlank()) throw NgomaException("VALIDATION_FAILED", "content is empty")
         val conv = getConversation(conversationLid)
+        if (isBlocked(conversationLid)) throw NgomaException("FORBIDDEN", "this conversation is blocked")
         val author = UserRepo.get(authorLid)
         val msg = Message().apply {
             messageId_ = UUID.randomUUID().toString()

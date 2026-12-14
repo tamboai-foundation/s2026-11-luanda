@@ -3,6 +3,7 @@ package ai.tambo.foundation.ngoma
 
 import ai.tambo.foundation.ngoma.models.User
 import ai.tambo.foundation.ngoma.models.Conversation
+import ai.tambo.foundation.ngoma.models.ConversationMember
 import ai.tambo.foundation.ngoma.models.Message
 import ai.tambo.foundation.ngoma.models.Post
 import ai.tambo.foundation.ngoma.models.Media
@@ -39,6 +40,7 @@ object NGomaTm {
 
         User.tms.commit()
         Conversation.tms.commit()
+        ConversationMember.tms.commit()
         Message.tms.commit()
         Post.tms.commit()
         Media.tms.commit()
