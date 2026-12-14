@@ -39,6 +39,10 @@ flutter run --dart-define=NGOMA_NATIVE_MESSAGING=true --dart-define=NGOMA_NATIVE
 | Posts | Another user sees the posts but has no edit or delete buttons on them | Emulator |
 | Posts | Everything is still there after a restart | Emulator |
 | Users | Profile and post author names show the logged-in user | Emulator |
+| Users | Profile update kept after a restart, account delete goes back to login, the deleted user's posts do not break the feed | Emulator and database |
+| Replies | Reply to a message: the quote shows above it, tapping it scrolls to the message, still there after a restart | Emulator and database |
+| Replies | The quoted message is deleted: the reply stays and its quote shows "Message supprimé" | Emulator |
+| Reactions | React with an emoji, tap my reaction to remove it, choose another one to replace it | Emulator and database |
 
 ## Failed
 
@@ -54,5 +58,7 @@ flutter run --dart-define=NGOMA_NATIVE_MESSAGING=true --dart-define=NGOMA_NATIVE
 - Services, KYC, addresses
 - People screen search, profile update and account delete from the app (Kotlin side: `UsersHandler`, PR #16 and #17)
 - Groups, delete for me
+- Forward a message
+- Conversation title "Compte supprimé" after the other person deletes their account (code done, not tested on the emulator)
 - Starting a new conversation by a user who is not logged in
 - Other phones and Android versions

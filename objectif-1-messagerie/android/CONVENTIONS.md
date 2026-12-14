@@ -111,6 +111,23 @@ Channel methods: `setMuted`, `setArchived`, `setPinned`, `setBlocked` (arguments
 
 `BoolField` tested on the emulator: values are saved and read back after a restart.
 
+## Replies and reactions (`MessageReply`, `MessageReaction`)
+
+`Message` has no field for "answers that message" or for reactions, and TModeler cannot add a column to a table that already exists on the phones. So there are two new tables:
+- `models/MessageReply.kt`: `message` (the reply) and `repliedTo` (the quoted message).
+- `models/MessageReaction.kt`: `message`, `user` and `reactionKey`. One row per user and per message.
+
+Rules (in `bridge/ReplyRepo.kt`):
+- A reply quotes a message of the same conversation (`NOT_FOUND` otherwise). This is checked before the message is sent, so a wrong quote leaves nothing behind.
+- One reaction per user and per message: reacting again replaces it, `key` null removes it. Tapping my own reaction sends null (done by Dart).
+- A key is a name from `ReplyRepo.REACTION_KEYS` (`like`, `heart`, `laugh`, `wow`, `sad`, `fire`) or one emoji (`VALIDATION_FAILED` otherwise). The screen lets the user type any emoji.
+- Only a participant can react, and nobody can react in a blocked conversation (`FORBIDDEN`).
+- Deleting a message deletes its reactions and its own reply link. A reply that quoted it stays and shows "Message supprimé".
+
+Channel: `sendMessage` takes `replyToId`, new method `reactToMessage` (`conversationId`, `messageId`, `key`). Each message sent to Dart has `replyToId`, `replyTo` (`id`, `senderLabel`, `preview`) and `reactions` (`key`, `count`, `isMine`). Features `reply` and `react` are on.
+
+Deleted account: the conversation stays and its title is "Compte supprimé" (`MessagingRepo.DELETED_ACCOUNT`). Relations are read with `.get()?.`, so messages of a deleted user do not break the list.
+
 ## Account module (login and session)
 
 Channel: `com.ngoma/account`. Events: `com.ngoma/account/events` (the handler emits `"session"` when the session changes).

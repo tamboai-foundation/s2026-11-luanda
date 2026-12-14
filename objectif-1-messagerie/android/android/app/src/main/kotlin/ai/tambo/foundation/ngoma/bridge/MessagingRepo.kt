@@ -3,6 +3,7 @@ package ai.tambo.foundation.ngoma.bridge
 import ai.tambo.foundation.ngoma.models.Conversation
 import ai.tambo.foundation.ngoma.models.ConversationMember
 import ai.tambo.foundation.ngoma.models.Message
+import ai.tambo.foundation.ngoma.models.User
 import ai.tambo.tmodeler.ms.ext.iget
 import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
@@ -26,6 +27,9 @@ object MessagingRepo {
     private val memberIndex = IdIndex { id -> ConversationMember.tms.iget(id) }
 
     val REPORT_REASONS = setOf("spam", "harassment", "fraud", "inappropriate", "other")
+
+    /** Shown instead of the name of a user whose account was deleted. */
+    const val DELETED_ACCOUNT = "Compte supprimé"
 
     private fun now() = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
 
@@ -53,11 +57,15 @@ object MessagingRepo {
         return ids.isEmpty() || userLid in ids
     }
 
-    /** A private conversation between two people shows the other person's name. */
+    /**
+     * A private conversation between two people shows the other person's name.
+     * If that account was deleted, the conversation stays and says so.
+     */
     fun titleFor(c: Conversation, viewerLid: Long): String {
         val others = participantLids(c) - viewerLid
         if (c.conversationType_ == "private" && others.size == 1) {
-            return UserRepo.displayName(UserRepo.get(others.first()))
+            val other = User.tms.iget(others.first()) ?: return DELETED_ACCOUNT
+            return UserRepo.displayName(other)
         }
         return c.title_
     }
@@ -111,7 +119,7 @@ object MessagingRepo {
      * Conversations without an owner (private ones, old test data) stay open to every participant.
      */
     private fun requireOwner(c: Conversation, userLid: Long) {
-        val owners = membersOf(c.lid()!!).filter { it.role_ == "owner" }.map { it.user_?.lid() }
+        val owners = membersOf(c.lid()!!).filter { it.role_ == "owner" }.map { it.user.get()?.lid() }
         if (owners.isNotEmpty() && userLid !in owners) {
             throw NgomaException("FORBIDDEN", "only the owner can change this conversation")
         }
@@ -138,6 +146,7 @@ object MessagingRepo {
         }
         messagesOf(conversationLid).forEach {
             val id = it.lid()!!
+            ReplyRepo.forgetMessage(id)
             it.idelete()
             messageIndex.remove(id)
         }
@@ -147,7 +156,7 @@ object MessagingRepo {
 
     // ---------- Member state (mute, archive, pin, block, read) ----------
     fun membersOf(conversationLid: Long): List<ConversationMember> =
-        memberIndex.all().filter { it.conversation_?.lid() == conversationLid }
+        memberIndex.all().filter { it.conversation.get()?.lid() == conversationLid }
 
     /**
      * The state of this user in this conversation. Created on first use, so
@@ -155,7 +164,7 @@ object MessagingRepo {
      */
     fun member(c: Conversation, userLid: Long): ConversationMember {
         val conversationLid = c.lid()!!
-        membersOf(conversationLid).firstOrNull { it.user_?.lid() == userLid }?.let { return it }
+        membersOf(conversationLid).firstOrNull { it.user.get()?.lid() == userLid }?.let { return it }
         val m = ConversationMember().apply {
             memberId_ = UUID.randomUUID().toString()
             conversation_ = c
@@ -211,7 +220,7 @@ object MessagingRepo {
     fun unreadCount(conversationLid: Long, userLid: Long, member: ConversationMember?): Int {
         val lastRead = member?.lastReadMessageId_ ?: 0L
         return messagesOf(conversationLid).count {
-            it.creator_?.lid() != userLid && it.lid()!! > lastRead
+            it.creator.get()?.lid() != userLid && it.lid()!! > lastRead
         }
     }
 
@@ -241,7 +250,7 @@ object MessagingRepo {
 
     fun messagesOf(conversationLid: Long): List<Message> =
         messages()
-            .filter { it.messaging_?.lid() == conversationLid }
+            .filter { it.messaging.get()?.lid() == conversationLid }
             .sortedBy { it.lid() }
 
     fun getMessage(messageLid: Long): Message =
@@ -255,7 +264,7 @@ object MessagingRepo {
     }
 
     fun requireInConversation(messageLid: Long, conversationLid: Long) {
-        if (getMessage(messageLid).messaging_?.lid() != conversationLid) {
+        if (getMessage(messageLid).messaging.get()?.lid() != conversationLid) {
             throw NgomaException("NOT_FOUND", "message $messageLid")
         }
     }
@@ -280,7 +289,7 @@ object MessagingRepo {
 
     // ---------- Message: edit / delete (author only) ----------
     private fun requireAuthor(msg: Message, userLid: Long) {
-        if (msg.creator_?.lid() != userLid) {
+        if (msg.creator.get()?.lid() != userLid) {
             throw NgomaException("FORBIDDEN", "only the author can change this message")
         }
     }
@@ -298,6 +307,7 @@ object MessagingRepo {
     fun deleteMessage(messageLid: Long, userLid: Long) {
         val msg = getMessage(messageLid)
         requireAuthor(msg, userLid)
+        ReplyRepo.forgetMessage(messageLid)
         msg.idelete() // returns 0 even on success
         messageIndex.remove(messageLid)
     }

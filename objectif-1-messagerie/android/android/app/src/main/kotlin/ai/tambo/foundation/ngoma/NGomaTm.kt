@@ -5,6 +5,8 @@ import ai.tambo.foundation.ngoma.models.User
 import ai.tambo.foundation.ngoma.models.Conversation
 import ai.tambo.foundation.ngoma.models.ConversationMember
 import ai.tambo.foundation.ngoma.models.Message
+import ai.tambo.foundation.ngoma.models.MessageReaction
+import ai.tambo.foundation.ngoma.models.MessageReply
 import ai.tambo.foundation.ngoma.models.Post
 import ai.tambo.foundation.ngoma.models.Media
 import ai.tambo.foundation.ngoma.models.Like
@@ -43,6 +45,8 @@ object NGomaTm {
         Conversation.tms.commit()
         ConversationMember.tms.commit()
         Message.tms.commit()
+        MessageReply.tms.commit()
+        MessageReaction.tms.commit()
         Post.tms.commit()
         Media.tms.commit()
         Like.tms.commit()
