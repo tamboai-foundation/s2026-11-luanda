@@ -213,4 +213,49 @@ object UserRepo {
         u.idelete()
         index.remove(userLid)
     }
+
+    // ---------- Registration OTP ----------
+    // Stores pending 6-digit sign-up codes in memory with a 5-minute expiration.
+    private data class PendingOtp(val code: String, val expiresAtMs: Long)
+
+    private const val OTP_TTL_MS = 5 * 60 * 1000L
+    private val pendingOtps = java.util.concurrent.ConcurrentHashMap<String, PendingOtp>()
+
+    /**
+     * Generates and stores a 6-digit OTP for [email] after validating format and uniqueness.
+     * Returns the generated code so the caller can deliver or log it.
+     */
+     fun issueRegistrationOtp(email: String): String {
+        val mail = email.trim()
+        if (mail.isBlank() || !mail.contains("@")) {
+            throw NgomaException("VALIDATION_FAILED", "invalid e-mail address")
+        }
+
+        if (all().any { it.email_.equals(mail, ignoreCase = true) || it.username_.equals(mail, ignoreCase = true) }) {
+            throw NgomaException("ACCOUNT_EMAIL_TAKEN", "this e-mail is already used")
+        }
+        val code = "%06d".format(SecureRandom().nextInt(1_000_000))
+        pendingOtps[mail.lowercase()] = PendingOtp(code, System.currentTimeMillis() + OTP_TTL_MS)
+        return code
+     }
+
+     /** Verifies and consumes the pending OTP for [email]. Throws on missing, expired or wrong code. */
+     fun verifyRegistrationOtp(email: String, code: String) {
+        val key = email.trim().lowercase()
+        val cleanCode = code.trim()
+        if (cleanCode.isBlank()) {
+            throw NgomaException("VALIDATION_FAILED", "verification code is empty")
+        }
+        val entry = pendingOtps[key]
+            ?: throw NgomaException("ACCOUNT_OTP_INVALID", "no verification code requested for this e-mail")
+        if (System.currentTimeMillis() > entry.expiresAtMs) {
+            pendingOtps.remove(key)
+            throw NgomaException("ACCOUNT_OTP_EXPIRES", "verification code has expired")
+        }
+        // Constant-time comparison to avoid timing leaks.
+        if (!MessageDigest.isEqual(entry.code.toByteArray(), cleanCode.toByteArray())) {
+            throw NgomaException("ACCOUNT_OTP_INVALID", "wrong verification code")
+        }
+        pendingOtps.remove(key)
+     }
 }

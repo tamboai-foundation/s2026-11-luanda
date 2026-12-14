@@ -8,6 +8,7 @@ class AccountHandler(context: Context, private val events: EventHub) : BaseHandl
 
     private val prefs = context.getSharedPreferences("ngoma_account", Context.MODE_PRIVATE)
     private val actions = listOf("explore", "message", "save", "pay", "manageAccount", "manageService")
+    private val appContext = context.applicationContext
 
     init {
         restore()
@@ -23,7 +24,7 @@ class AccountHandler(context: Context, private val events: EventHub) : BaseHandl
         "getSessionSnapshot" -> snapshot()
         "login" -> login(args)
         "logout" -> { signIn(null); snapshot() }
-        "requestOtp" -> null // TEST ONLY: no code is sent
+        "requestOtp" -> requestOtp(args)
         "register" -> register(args)
         "socialLogin" -> throw NgomaException("ACCOUNT_SOCIAL_LOGIN_UNAVAILABLE", "social login is not available")
         "updateProfile" -> updateProfile(args)
@@ -57,16 +58,27 @@ class AccountHandler(context: Context, private val events: EventHub) : BaseHandl
         return snapshot()
     }
 
-    // OTP verification is handled separately; phone is now persisted on User.
     private fun register(args: Map<String, Any?>): Map<String, Any?> {
+        val email = (args["email"] as? String).orEmpty()
+        val code = (args["code"] as? String).orEmpty()
+        UserRepo.verifyRegistrationOtp(email, code)
         val user = UserRepo.register(
             (args["fullName"] as? String).orEmpty(),
-            (args["email"] as? String).orEmpty(),
+            email,
             (args["password"] as? String).orEmpty(),
             (args["phone"] as? String).orEmpty()
         )
         signIn(user.lid()!!)
         return snapshot()
+    }
+
+    /** Issues a 6-digit registration OTP */
+    private fun requestOtp(args: Map<String, Any?>): Any? {
+        val email = (args["email"] as? String).orEmpty().trim()
+        val code = UserRepo.issueRegistrationOtp(email)
+        android.util.Log.i("NGOMA_OTP", "OTP for $email -> $code (valid 5 min)")
+        showOtpNotification(email, code)
+        return null
     }
 
     private fun updateProfile(args: Map<String, Any?>): Map<String, Any?> {
@@ -124,6 +136,36 @@ class AccountHandler(context: Context, private val events: EventHub) : BaseHandl
         "roles" to emptyList<String>(),
         "permissions" to emptyList<String>()
     )
+
+    /** Shows the generated OTP */
+    private fun showOtpNotification(email: String, code: String) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.widget.Toast.makeText(
+                appContext,
+                "Code NGoma ($email) : $code",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+        }
+        runCatching {
+            val mgr = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            val channelId = "ngoma_otp"
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                val ch = android.app.NotificationChannel(
+                    channelId,
+                    "NGoma Verification Codes",
+                    android.app.NotificationManager.IMPORTANCE_HIGH
+                )
+                mgr.createNotificationChannel(ch)
+            }
+            val notif = android.app.Notification.Builder(appContext, channelId)
+                .setSmallIcon(android.R.drawable.ic_dialog_email)
+                .setContentTitle("Code de vérification NGoma")
+                .setContentText("$email : $code")
+                .setAutoCancel(true)
+                .build()
+            mgr.notify(email.hashCode(), notif)
+        }
+    }
 
     private companion object {
         const val KEY = "userLid"

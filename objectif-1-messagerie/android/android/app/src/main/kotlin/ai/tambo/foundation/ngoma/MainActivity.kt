@@ -22,5 +22,14 @@ class MainActivity : FlutterFragmentActivity() {
 
         UsersHandler(onAccountDeleted = { accountHandler.clearSession() }).register(messenger)
         PostHandler().register(messenger)
+
+        // Request notification permission on Android 13+ so registration OTP notifications can appear.
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+               checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1001)
+        }
+
     }
 }
