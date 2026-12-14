@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ngoma/core/providers/user_provider.dart';
 
 import 'social_bridge_mock.dart';
+import 'social_bridge_native.dart';
 import 'social_models.dart';
 
 export 'social_models.dart';
@@ -39,11 +40,26 @@ abstract class VideoBridge implements Listenable {
   void toggleCommentLike(int commentId);
 }
 
-// Point de bascule mock -> TModeler : remplacer ces deux providers par des implémentations TModeler.
-final usersBridgeProvider = Provider<UsersBridge>(
-  (ref) => UsersBridgeMock(meName: () => ref.read(userProvider).fullName),
-);
+// Point de bascule mock -> TModeler. The mock stays the default.
+// Native ones: `--dart-define=NGOMA_NATIVE_USERS=true` and `--dart-define=NGOMA_NATIVE_POSTS=true`
+// (run them with NGOMA_NATIVE_ACCOUNT=true so Kotlin knows who is logged in).
+// The native bridges are made again when the logged-in user changes, so "me" is never stale.
+final usersBridgeProvider = Provider<UsersBridge>((ref) {
+  if (const bool.fromEnvironment('NGOMA_NATIVE_USERS')) {
+    ref.watch(userProvider.select((user) => user.id));
+    final bridge = UsersBridgeNative();
+    ref.onDispose(bridge.dispose);
+    return bridge;
+  }
+  return UsersBridgeMock(meName: () => ref.read(userProvider).fullName);
+});
 
-final videoBridgeProvider = Provider<VideoBridge>(
-  (ref) => VideoBridgeMock(),
-);
+final videoBridgeProvider = Provider<VideoBridge>((ref) {
+  if (const bool.fromEnvironment('NGOMA_NATIVE_POSTS')) {
+    ref.watch(userProvider.select((user) => user.id));
+    final bridge = VideoBridgeNative();
+    ref.onDispose(bridge.dispose);
+    return bridge;
+  }
+  return VideoBridgeMock();
+});

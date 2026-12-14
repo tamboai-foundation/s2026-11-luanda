@@ -33,6 +33,12 @@ flutter run --dart-define=NGOMA_NATIVE_MESSAGING=true --dart-define=NGOMA_NATIVE
 | Conversation | Block: nobody can send, the one who blocked can unblock | Emulator |
 | Conversation | States are per user: archived, pinned and blocked for alice, not for bob | Emulator and database |
 | Conversation | States are still there after a restart (`BoolField` read back) | Emulator and database |
+| Posts | Publish a text post and a photo post, edit the caption ("edited"), delete a post with its comments | Emulator |
+| Posts | Like and unlike a post, like a comment | Emulator |
+| Posts | Comment, reply, edit and delete a comment (shown as deleted) | Emulator |
+| Posts | Another user sees the posts but has no edit or delete buttons on them | Emulator |
+| Posts | Everything is still there after a restart | Emulator |
+| Users | Profile and post author names show the logged-in user | Emulator |
 
 ## Failed
 
@@ -46,8 +52,7 @@ flutter run --dart-define=NGOMA_NATIVE_MESSAGING=true --dart-define=NGOMA_NATIVE
 - Whether the sign-up code (OTP) is checked
 - Sign-up phone number: the app sends it, but it is not saved (the User model has no phone field)
 - Services, KYC, addresses
-- People screen (user search from the Users bridge)
+- People screen search, profile update and account delete from the app (Kotlin side: `UsersHandler`, PR #16 and #17)
 - Groups, delete for me
 - Starting a new conversation by a user who is not logged in
-- Posts, likes, comments, media
 - Other phones and Android versions
