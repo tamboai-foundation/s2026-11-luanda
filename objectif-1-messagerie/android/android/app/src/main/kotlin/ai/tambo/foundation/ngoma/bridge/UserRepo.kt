@@ -183,4 +183,10 @@ object UserRepo {
         u.update()
         return u
     }
+
+    fun deleteUser(userLid: Long) {
+        val u = get(userLid)
+        u.idelete()
+        index.remove(userLid)
+    }
 }

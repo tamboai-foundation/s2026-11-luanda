@@ -14,9 +14,11 @@ class MainActivity : FlutterFragmentActivity() {
 
         val messagingEvents = EventHub(messenger, "com.ngoma/messaging/events")
         MessagingHandler(messagingEvents).register(messenger)
-        UsersHandler().register(messenger)
 
         val accountEvents = EventHub(messenger, "com.ngoma/account/events")
-        AccountHandler(applicationContext, accountEvents).register(messenger)
+        val accountHandler = AccountHandler(applicationContext, accountEvents)
+        accountHandler.register(messenger)
+
+        UsersHandler(onAccountDeleted = { accountHandler.clearSession() }).register(messenger)
     }
 }
