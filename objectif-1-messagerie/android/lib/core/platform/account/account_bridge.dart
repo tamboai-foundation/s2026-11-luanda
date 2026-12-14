@@ -195,9 +195,14 @@ class AccountBridgeNative implements AccountBridge, AccountSessionEventsBridge {
   }
 }
 
-final accountBridgeProvider = Provider<AccountBridge>(
-  (ref) => AccountBridgeMock(),
-);
+/// UI <-> account bridge. The mock stays the default. Use the native one with
+/// `--dart-define=NGOMA_NATIVE_ACCOUNT=true`.
+final accountBridgeProvider = Provider<AccountBridge>((ref) {
+  if (const bool.fromEnvironment('NGOMA_NATIVE_ACCOUNT')) {
+    return const AccountBridgeNative();
+  }
+  return AccountBridgeMock();
+});
 
 /// Account address wire port. IDs and pagination are allocated by Kotlin.
 class AccountAddressesBridge {

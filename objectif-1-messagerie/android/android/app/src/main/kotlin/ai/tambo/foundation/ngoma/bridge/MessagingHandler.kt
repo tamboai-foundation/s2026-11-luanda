@@ -11,11 +11,13 @@ class MessagingHandler(private val events: EventHub) : BaseHandler("com.ngoma/me
     /** Lets Dart match its pending copy with the saved message (in memory only). */
     private val clientIds = mutableMapOf<Long, Long>()
 
-    private val features = listOf("edit", "deleteForEveryone")
+    private val features = listOf("edit", "deleteForEveryone", "newConversation")
 
     override fun handle(method: String, args: Map<String, Any?>): Any? = when (method) {
         "getCapabilities" -> mapOf("features" to features, "reactions" to emptyList<String>())
         "loadConversations" -> loadConversations(args)
+        "searchRecipients" -> searchRecipients(args)
+        "openDirectConversation" -> openDirectConversation(args)
         "openConversation" -> openConversation(args)
         "loadMessages" -> loadMessages(args)
         // Everything is returned on the first load.
@@ -50,7 +52,7 @@ class MessagingHandler(private val events: EventHub) : BaseHandler("com.ngoma/me
         val byConversation = MessagingRepo.messages().groupBy { it.messaging_?.lid() }
         return page(
             MessagingRepo.conversations()
-                .filter { it.title_.orEmpty().contains(search, ignoreCase = true) }
+                .filter { MessagingRepo.isVisibleTo(it, me) && MessagingRepo.titleFor(it, me).contains(search, ignoreCase = true) }
                 .map { conversationMap(it, byConversation[it.lid()]?.lastOrNull(), me) }
         )
     }
@@ -68,7 +70,7 @@ class MessagingHandler(private val events: EventHub) : BaseHandler("com.ngoma/me
         "id" to c.lid(),
         "service" to "other",
         "kind" to "direct",
-        "title" to c.title_,
+        "title" to MessagingRepo.titleFor(c, me),
         "subtitle" to "",
         "lastMessage" to last?.content_,
         "lastMessageAt" to last?.sentAt_?.toString(),
@@ -79,6 +81,26 @@ class MessagingHandler(private val events: EventHub) : BaseHandler("com.ngoma/me
         "callMethods" to emptyList<String>(),
         "features" to features
     )
+
+    private fun searchRecipients(args: Map<String, Any?>): Map<String, Any> {
+        val me = MessagingRepo.currentUserLid()
+        return page(
+            UserRepo.search((args["query"] as? String).orEmpty(), me).map {
+                mapOf(
+                    "id" to it.lid(),
+                    "displayName" to UserRepo.displayName(it),
+                    "subtitle" to "@${it.username_}"
+                )
+            }
+        )
+    }
+
+    private fun openDirectConversation(args: Map<String, Any?>): Map<String, Any?> {
+        val me = MessagingRepo.currentUserLid()
+        val c = MessagingRepo.openDirect(me, args.int("recipientId").toLong())
+        events.emit("conversations")
+        return conversationMap(c, MessagingRepo.messagesOf(c.lid()!!).lastOrNull(), me)
+    }
 
     // ---------- Message ----------
     private fun loadMessages(args: Map<String, Any?>): Map<String, Any> {

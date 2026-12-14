@@ -1,6 +1,6 @@
 # TModeler bridge conventions (F1-16)
 
-Draft. Items marked **(to verify)** have not been confirmed on a device yet.
+Work in progress, not a finished version. It may change.
 
 ## Layers
 - `XxxRepo.kt`: TModeler CRUD and business rules. No Flutter code.
@@ -21,7 +21,7 @@ Draft. Items marked **(to verify)** have not been confirmed on a device yet.
 Tested on device:
 - One record (`ModelField`): assign it (`msg.creator_ = user`) and read it with `msg.creator_?.lid()`.
 - Many records (`ListField`): `c.participants.add(user)` or `.remove(user)`, then `c.update()`. Read the ids with `c.participants.ids`. The result is still there after an app restart.
-- `participants.ids` returned the ids with a minus sign (`-2` for the user whose `lid()` is 2). Do not compare them directly with `lid()`.
+- `participants.ids` returned the ids with a minus sign (`-2` for the user whose `lid()` is 2). Use `abs()` to compare them with `lid()` (tested: participants [2, 4] matched users 2 and 4).
 
 ## Lists
 - Do **not** use `ibuild()`: it throws a NullPointerException when the table has rows.
@@ -91,3 +91,27 @@ Points for the team to decide. No model has been changed.
 ## Never commit
 - `TmSmokeTest.kt`
 - The `TmSmokeTest.run()` line in `NGomaApplication.kt`
+
+## Account module (login and session)
+
+Channel: `com.ngoma/account`. Events: `com.ngoma/account/events` (the handler emits `"session"` when the session changes).
+
+Files (in `bridge/`):
+- `AccountHandler.kt`: channel wiring. Methods: `restoreSession`, `getSessionSnapshot`, `login`, `logout`, `register`, `requestOtp`, `updateProfile`.
+- `UserRepo.kt`: all User rules (get, all, search, findByIdentifier, checkPassword, register, updateProfile, displayName).
+- `Session.userLid`: the logged-in user. `MessagingRepo.currentUserLid()` reads it and falls back to a temporary "me" user when nobody is logged in.
+
+Rules:
+- Login finds the user by e-mail or username (case-insensitive).
+- Passwords are stored as salted PBKDF2 (SHA-256) in `passwordHash`: `pbkdf2$<iterations>$<salt>$<hash>`. Needs Android 8+. An older unsalted hash is replaced at the first login. A user with an empty `passwordHash` cannot log in.
+- Errors use `NgomaException` codes: `ACCOUNT_INVALID_CREDENTIALS`, `ACCOUNT_EMAIL_TAKEN`, `VALIDATION_FAILED`, `FORBIDDEN`.
+- Every account call returns the whole session snapshot: `status`, `user`, `destination`, `access`.
+- `phone`, `city`, `address`, `dob` and `gender` are empty because the User model has no such fields.
+- The OTP code is not checked (test only).
+- The phone number sent by the sign-up form is dropped for the same reason (it is not saved).
+
+Switch: the native account bridge is used only with `--dart-define=NGOMA_NATIVE_ACCOUNT=true`. The default is still the mock, so other modules are not affected.
+
+Known limits:
+- The Profile and People screens use `usersBridgeProvider` (`UsersBridge` in `social_bridge.dart`), which is still a mock. Profile update and delete account from those screens do not reach Kotlin yet.
+- Not done: account delete, services, KYC, addresses.

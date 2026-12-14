@@ -2,12 +2,12 @@ package ai.tambo.foundation.ngoma.bridge
 
 import ai.tambo.foundation.ngoma.models.Conversation
 import ai.tambo.foundation.ngoma.models.Message
-import ai.tambo.foundation.ngoma.models.User
 import ai.tambo.tmodeler.ms.ext.iget
 import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import java.util.UUID
+import kotlin.math.abs
 
 /**
  * Conversation + Message CRUD on TModeler. No Flutter code here.
@@ -19,20 +19,17 @@ import java.util.UUID
  */
 object MessagingRepo {
 
-    private val userIndex = IdIndex { id -> User.tms.iget(id) }
     private val conversationIndex = IdIndex { id -> Conversation.tms.iget(id) }
     private val messageIndex = IdIndex { id -> Message.tms.iget(id) }
 
     private fun now() = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
 
     // ---------- Current user ----------
-    /** Temporary local user until the account module provides the logged-in one. */
+    /** The logged-in user, or a temporary local user when nobody is logged in. */
     fun currentUserLid(): Long {
-        userIndex.all().firstOrNull { it.userId_ == "local-me" }?.let { return it.lid()!! }
-        val me = User().apply { userId_ = "local-me"; username_ = "me" }
-        me.create()
-        userIndex.add(me.lid()!!)
-        return me.lid()!!
+        Session.userLid?.let { return it }
+        UserRepo.all().firstOrNull { it.userId_ == "local-me" }?.let { return it.lid()!! }
+        return UserRepo.create("local-me", "me").lid()!!
     }
 
     // ---------- Conversation ----------
@@ -42,6 +39,47 @@ object MessagingRepo {
         Conversation.tms.iget(conversationLid)
             ?: throw NgomaException("NOT_FOUND", "conversation $conversationLid")
 
+    /** Ids from participants.ids come back with a minus sign, so we use abs(). */
+    fun participantLids(c: Conversation): Set<Long> = c.participants.ids.map { abs(it) }.toSet()
+
+    /** Conversations with no participants (old test data) stay visible to everyone. */
+    fun isVisibleTo(c: Conversation, userLid: Long): Boolean {
+        val ids = participantLids(c)
+        return ids.isEmpty() || userLid in ids
+    }
+
+    /** A private conversation between two people shows the other person's name. */
+    fun titleFor(c: Conversation, viewerLid: Long): String {
+        val others = participantLids(c) - viewerLid
+        if (c.conversationType_ == "private" && others.size == 1) {
+            return UserRepo.displayName(UserRepo.get(others.first()))
+        }
+        return c.title_
+    }
+
+    /** Returns the existing private conversation of the two users, or creates it. */
+    fun openDirect(meLid: Long, otherLid: Long): Conversation {
+        if (meLid == otherLid) throw NgomaException("VALIDATION_FAILED", "cannot talk to yourself")
+        val me = UserRepo.get(meLid)
+        val other = UserRepo.get(otherLid)
+        val pair = setOf(meLid, otherLid)
+        conversations()
+            .firstOrNull { it.conversationType_ == "private" && participantLids(it) == pair }
+            ?.let { return it }
+        val c = Conversation().apply {
+            conversationId_ = UUID.randomUUID().toString()
+            conversationType_ = "private"
+            title_ = UserRepo.displayName(other)
+            createdAt_ = now()
+        }
+        c.create()
+        c.participants.add(me)
+        c.participants.add(other)
+        c.update()
+        conversationIndex.add(c.lid()!!)
+        return c
+    }
+
     fun createConversation(title: String): Conversation {
         if (title.isBlank()) throw NgomaException("VALIDATION_FAILED", "title is empty")
         val c = Conversation().apply {
@@ -50,6 +88,8 @@ object MessagingRepo {
             createdAt_ = now()
         }
         c.create()
+        c.participants.add(UserRepo.get(currentUserLid()))
+        c.update()
         conversationIndex.add(c.lid()!!)
         return c
     }
@@ -97,8 +137,7 @@ object MessagingRepo {
     fun sendMessage(conversationLid: Long, authorLid: Long, text: String): Message {
         if (text.isBlank()) throw NgomaException("VALIDATION_FAILED", "content is empty")
         val conv = getConversation(conversationLid)
-        val author = User.tms.iget(authorLid)
-            ?: throw NgomaException("NOT_FOUND", "user $authorLid")
+        val author = UserRepo.get(authorLid)
         val msg = Message().apply {
             messageId_ = UUID.randomUUID().toString()
             content_ = text
