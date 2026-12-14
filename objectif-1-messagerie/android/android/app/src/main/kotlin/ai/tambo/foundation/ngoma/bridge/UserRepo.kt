@@ -48,10 +48,11 @@ object UserRepo {
                     it.username_.contains(query, ignoreCase = true))
         }
 
-    /** Finds a user by e-mail or username. */
+    /** Finds an active user by e-mail, phone number or username. */
     fun findByIdentifier(identifier: String): User? =
         all().firstOrNull {
             (it.email_.isNotBlank() && it.email_.equals(identifier, ignoreCase = true)) ||
+                (it.phone_.isNotBlank() && it.phone_ == identifier) ||
                 it.username_.equals(identifier, ignoreCase = true)
         }
 
@@ -112,7 +113,8 @@ object UserRepo {
         pw: String? = null,
         first: String = "",
         last: String = "",
-        mail: String = ""
+        mail: String = "",
+        phone: String = ""
     ): User {
         val u = User().apply {
             userId_ = extId
@@ -120,6 +122,7 @@ object UserRepo {
             firstName_ = first
             lastName_ = last
             email_ = mail
+            phone_ = phone
             passwordHash_ = if (pw == null) "" else hashPassword(pw)
             accountStatus_ = "active"
             createdAt_ = now()
@@ -129,30 +132,42 @@ object UserRepo {
         return u
     }
 
-    fun register(fullName: String, email: String, password: String): User {
+    /** Registers a user after checking that e-mail and phone number are unique. */
+    fun register(fullName: String, email: String, password: String, phone: String = ""): User {
         val mail = email.trim()
+        val cleanPhone = phone.trim()
         if (mail.isBlank() || password.isBlank()) {
             throw NgomaException("VALIDATION_FAILED", "e-mail or password is empty")
         }
         if (all().any { it.email_.equals(mail, ignoreCase = true) || it.username_.equals(mail, ignoreCase = true) }) {
             throw NgomaException("ACCOUNT_EMAIL_TAKEN", "this e-mail is already used")
         }
+        if (cleanPhone.isNotBlank() && all().any { it.phone_ == cleanPhone }) {
+            throw NgomaException("ACCOUNT_PHONE_TAKEN", "this phone number is already used")
+        }
         val parts = fullName.trim().split(" ").filter { it.isNotBlank() }
         val first = parts.firstOrNull() ?: mail.substringBefore("@")
         val last = parts.drop(1).joinToString(" ")
-        return create(UUID.randomUUID().toString(), mail, password, first, last, mail)
+        return create(UUID.randomUUID().toString(), mail, password, first, last, mail, cleanPhone)
     }
 
-    fun updateProfile(userLid: Long, first: String?, last: String?, mail: String?): User {
+    fun updateProfile(userLid: Long, first: String?, last: String?, mail: String?, phone: String? = null): User {
         val u = get(userLid)
         if (mail != null && mail.isNotBlank() && !mail.equals(u.email_, ignoreCase = true) &&
             all().any { it.lid() != userLid && it.email_.equals(mail, ignoreCase = true) }
         ) {
             throw NgomaException("ACCOUNT_EMAIL_TAKEN", "this e-mail is already used")
         }
+        // Only check uniqueness if a new non-empty phone number is provided.
+        if (phone != null && phone.isNotBlank() && phone.trim() != u.phone_ &&
+            all().any { it.lid() != userLid && it.phone_ == phone.trim() }
+        ) {
+            throw NgomaException("ACCOUNT_PHONE_TAKEN", "this phone number is already used")
+        }
         if (first != null) u.firstName_ = first
         if (last != null) u.lastName_ = last
         if (mail != null) u.email_ = mail.trim()
+        if (phone != null) u.phone_ = phone.trim()
         u.updatedAt_ = now()
         u.update()
         return u

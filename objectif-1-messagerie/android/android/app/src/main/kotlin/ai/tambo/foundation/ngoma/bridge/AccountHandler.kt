@@ -57,12 +57,13 @@ class AccountHandler(context: Context, private val events: EventHub) : BaseHandl
         return snapshot()
     }
 
-    // The phone and the sign-up code are not used yet (the User model has no phone field).
+    // OTP verification is handled separately; phone is now persisted on User.
     private fun register(args: Map<String, Any?>): Map<String, Any?> {
         val user = UserRepo.register(
             (args["fullName"] as? String).orEmpty(),
             (args["email"] as? String).orEmpty(),
-            (args["password"] as? String).orEmpty()
+            (args["password"] as? String).orEmpty(),
+            (args["phone"] as? String).orEmpty()
         )
         signIn(user.lid()!!)
         return snapshot()
@@ -75,7 +76,8 @@ class AccountHandler(context: Context, private val events: EventHub) : BaseHandl
             me,
             fields["firstName"] as? String,
             fields["lastName"] as? String,
-            fields["email"] as? String
+            fields["email"] as? String,
+            fields["phone"] as? String
         )
         events.emit("session")
         return snapshot()
@@ -104,13 +106,13 @@ class AccountHandler(context: Context, private val events: EventHub) : BaseHandl
         signIn(null)
     }
 
-    // phone, city, address, dob and gender are empty: the User model has no such fields.
+    // city, address, dob and gender are empty: the User model has no such fields.
     private fun userMap(u: User): Map<String, Any?> = mapOf(
         "id" to u.lid(),
         "firstName" to u.firstName_,
         "lastName" to u.lastName_,
         "email" to u.email_,
-        "phone" to "",
+        "phone" to u.phone_,
         "city" to "",
         "address" to "",
         "dob" to "",
