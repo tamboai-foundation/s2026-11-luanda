@@ -27,10 +27,16 @@ object UserRepo {
 
     private fun now() = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
 
-    fun all(): List<User> = index.all()
+    fun all(): List<User> = index.all().filter { it.accountStatus_ != "deleted"}
 
-    fun get(userLid: Long): User =
-        User.tms.iget(userLid) ?: throw NgomaException("NOT_FOUND", "user $userLid")
+    fun get(userLid: Long): User {
+        val u = User.tms.iget(userLid) ?: throw NgomaException("NOT_FOUND", "user $userLid")
+        if (u.accountStatus_ == "deleted") {
+            throw NgomaException("NOT_FOUND", "user $userLid")
+        }
+        return u
+    }
+        
 
     fun displayName(u: User): String =
         "${u.firstName_} ${u.lastName_}".trim().ifBlank { u.username_ }
@@ -186,6 +192,9 @@ object UserRepo {
 
     fun deleteUser(userLid: Long) {
         val u = get(userLid)
+        u.accountStatus_ = "deleted"
+        u.updatedAt_ = now()
+        u.update()
         u.idelete()
         index.remove(userLid)
     }
