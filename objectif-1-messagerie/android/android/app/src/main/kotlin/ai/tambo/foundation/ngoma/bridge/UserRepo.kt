@@ -151,4 +151,36 @@ object UserRepo {
         u.update()
         return u
     }
+
+    fun searchProfiles(query: String, meLid: Long?): List<User> {
+        val q = query.trim()
+        return all()
+            .filter { u ->
+                q.isEmpty() || 
+                displayName(u).contains(q, ignoreCase = true) ||
+                u.username_.contains(q, ignoreCase = true) ||
+                u.bio_.contains(q, ignoreCase = true)
+            }
+            .sortedBy { u -> if (u.lid() == meLid) 0 else 1}
+    }
+
+    fun updateBioProfile(userLid: Long, name: String?, bio: String?): User {
+        val u = get(userLid)
+        if (name != null) {
+            val trimmed = name.trim()
+            if (trimmed.isBlank()) {
+                throw NgomaException("VALIDATION_FAILED", "name is empty")
+            }
+            val parts = trimmed.split(Regex("\\s+"))
+            u.firstName_ = parts.first()
+            u.lastName_ = parts.drop(1).joinToString(" ")
+        }
+
+        if (bio != null) {
+            u.bio_ = bio.trim()
+        }
+        u.updatedAt_ = now()
+        u.update()
+        return u
+    }
 }
