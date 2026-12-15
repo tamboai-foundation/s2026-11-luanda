@@ -14,6 +14,7 @@ class User : TModel<User>() {
     var firstName = TextField().default("")
     var lastName = TextField().default("")
     var email = TextField().default("")
+    var phone = TextField().default("")
     var passwordHash = TextField().default("")
     var profilePicture = TextField().default("")
     var bio = TextField().default("")
@@ -33,6 +34,7 @@ class User : TModel<User>() {
     @TMignore var firstName_ by firstName
     @TMignore var lastName_ by lastName
     @TMignore var email_ by email
+    @TMignore var phone_ by phone
     @TMignore var passwordHash_ by passwordHash
     @TMignore var profilePicture_ by profilePicture
     @TMignore var bio_ by bio
