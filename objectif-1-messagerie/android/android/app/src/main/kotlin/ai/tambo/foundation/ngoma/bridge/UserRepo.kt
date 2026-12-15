@@ -48,13 +48,25 @@ object UserRepo {
                     it.username_.contains(query, ignoreCase = true))
         }
 
-    /** Finds an active user by e-mail, phone number or username. */
-    fun findByIdentifier(identifier: String): User? =
-        all().firstOrNull {
-            (it.email_.isNotBlank() && it.email_.equals(identifier, ignoreCase = true)) ||
-                (it.phone_.isNotBlank() && it.phone_ == identifier) ||
-                it.username_.equals(identifier, ignoreCase = true)
+    /** Extracts digits only so "+237 690 00 00 01" and "690000001" match reliably. */
+    private fun normalizePhone(raw: String): String =
+        raw.filter { it.isDigit() }
+
+    /** Finds an active user by e-mail, phone number (with or without country code/spaces) or username. */
+    fun findByIdentifier(identifier: String): User? {
+        val cleanId = identifier.trim()
+        val idDigits = normalizePhone(cleanId)
+        return all().firstOrNull { u ->
+            val userDigits = normalizePhone(u.phone_)
+            (u.email_.isNotBlank() && u.email_.equals(cleanId, ignoreCase = true)) ||
+                u.username_.equals(cleanId, ignoreCase = true) ||
+                (u.phone_.isNotBlank() && (
+                    u.phone_ == cleanId ||
+                    (idDigits.length >= 8 && userDigits.endsWith(idDigits)) ||
+                    (userDigits.length >= 8 && idDigits.endsWith(userDigits))
+            ))
         }
+    }
 
     // ---------- Password ----------
     // Stored in passwordHash_ as "pbkdf2$<iterations>$<salt hex>$<hash hex>" (PBKDF2 with SHA-256, needs Android 8+).
