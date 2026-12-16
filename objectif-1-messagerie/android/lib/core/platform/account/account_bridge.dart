@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 
 import 'package:ngoma/core/shared/media_dto.dart';
-import 'account_bridge_mock.dart';
 import 'account_session.dart';
 import '../bridge_batch.dart';
 export 'account_session.dart' show AccountAccessDto, AccountSessionDto;
@@ -195,13 +194,9 @@ class AccountBridgeNative implements AccountBridge, AccountSessionEventsBridge {
   }
 }
 
-/// UI <-> account bridge. The mock stays the default. Use the native one with
-/// `--dart-define=NGOMA_NATIVE_ACCOUNT=true`.
+/// UI <-> account bridge. The native Android bridge is the default.
 final accountBridgeProvider = Provider<AccountBridge>((ref) {
-  if (const bool.fromEnvironment('NGOMA_NATIVE_ACCOUNT')) {
-    return const AccountBridgeNative();
-  }
-  return AccountBridgeMock();
+  return const AccountBridgeNative();
 });
 
 /// Account address wire port. IDs and pagination are allocated by Kotlin.

@@ -48,12 +48,12 @@ class VideoPost {
     this.likes = const {},
   });
 
-  VideoPost copyWith({String? caption, bool? edited, Set<int>? likes}) =>
+  VideoPost copyWith({String? caption, String? mediaPath, bool? edited, Set<int>? likes}) =>
       VideoPost(
         id: id,
         authorId: authorId,
         caption: caption ?? this.caption,
-        mediaPath: mediaPath,
+        mediaPath: mediaPath ?? this.mediaPath,
         time: time,
         edited: edited ?? this.edited,
         likes: likes ?? this.likes,

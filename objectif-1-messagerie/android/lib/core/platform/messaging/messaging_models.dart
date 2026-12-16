@@ -203,7 +203,7 @@ enum ConversationKind { direct, group, channel }
 /// bridge never sends it).
 enum MessageDelivery { sending, queued, sent, delivered, read, failed }
 
-enum MessageInputMethod { camera, gallery, document, voice, location }
+enum MessageInputMethod { camera, gallery, document, audio, voice, location }
 
 enum AttachmentUploadState { local, uploading, ready, failed }
 

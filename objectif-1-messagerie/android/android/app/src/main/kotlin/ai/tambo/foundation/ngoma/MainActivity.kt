@@ -14,14 +14,14 @@ class MainActivity : FlutterFragmentActivity() {
         val messenger = flutterEngine.dartExecutor.binaryMessenger
 
         val messagingEvents = EventHub(messenger, "com.ngoma/messaging/events")
-        MessagingHandler(messagingEvents).register(messenger)
+        MessagingHandler(applicationContext, messagingEvents).register(messenger)
 
         val accountEvents = EventHub(messenger, "com.ngoma/account/events")
         val accountHandler = AccountHandler(applicationContext, accountEvents)
         accountHandler.register(messenger)
 
         UsersHandler(onAccountDeleted = { accountHandler.clearSession() }).register(messenger)
-        PostHandler().register(messenger)
+        PostHandler(applicationContext).register(messenger)
 
         // Request notification permission on Android 13+ so registration OTP notifications can appear.
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&

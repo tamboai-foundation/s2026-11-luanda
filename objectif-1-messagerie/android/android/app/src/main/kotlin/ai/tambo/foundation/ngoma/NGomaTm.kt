@@ -20,7 +20,7 @@ import android.app.Application
 
 object NGomaTm {
 
-    const val DB_VERSION = 2
+    const val DB_VERSION = 4
 
     private var started = false
 

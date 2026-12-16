@@ -270,8 +270,8 @@ object MessagingRepo {
     }
 
     // ---------- Message: create ----------
-    fun sendMessage(conversationLid: Long, authorLid: Long, text: String): Message {
-        if (text.isBlank()) throw NgomaException("VALIDATION_FAILED", "content is empty")
+    fun sendMessage(conversationLid: Long, authorLid: Long, text: String, allowEmpty: Boolean = false): Message {
+        if (text.isBlank() && !allowEmpty) throw NgomaException("VALIDATION_FAILED", "content is empty")
         val conv = getConversation(conversationLid)
         if (isBlocked(conversationLid)) throw NgomaException("FORBIDDEN", "this conversation is blocked")
         val author = UserRepo.get(authorLid)

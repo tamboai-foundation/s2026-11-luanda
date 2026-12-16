@@ -36,6 +36,7 @@ abstract class MessagingInputService {
   Future<List<MessagingLocalInput>> capturePhoto();
   Future<List<MessagingLocalInput>> pickMedia();
   Future<List<MessagingLocalInput>> pickDocuments();
+  Future<List<MessagingLocalInput>> pickAudio();
   Future<List<MessagingLocalInput>> pickCurrentLocation();
   Future<bool> startVoiceRecording();
   Future<MessagingLocalInput?> stopVoiceRecording();
@@ -119,6 +120,22 @@ class PluginMessagingInputService implements MessagingInputService {
           ),
         )
         .toList();
+  }
+
+  @override
+  Future<List<MessagingLocalInput>> pickAudio() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.audio,
+      allowMultiple: true,
+    );
+    if (result == null) return const [];
+    return result.files.where((file) => file.path != null).map((file) => MessagingLocalInput(
+      sourceUri: file.path!,
+      type: 'audio',
+      label: file.name,
+      mimeType: _mimeTypeFor(file.name) ?? 'audio/*',
+      sizeBytes: file.size,
+    )).toList();
   }
 
   @override

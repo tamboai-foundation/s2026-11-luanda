@@ -1,5 +1,6 @@
 package ai.tambo.foundation.ngoma.bridge
 
+import android.content.Context
 import ai.tambo.foundation.ngoma.models.Comment
 import ai.tambo.foundation.ngoma.models.Post
 
@@ -7,7 +8,9 @@ import ai.tambo.foundation.ngoma.models.Post
  * Channel wiring for com.ngoma/posts (VideoBridge in Dart). Business rules live in PostRepo.
  * Dart keeps a copy of everything ("loadAll") and asks for it again after each change.
  */
-class PostHandler : BaseHandler("com.ngoma/posts") {
+class PostHandler(context: Context) : BaseHandler("com.ngoma/posts") {
+
+    init { PostRepo.configureMediaStorage(context.applicationContext.filesDir) }
 
     override fun handle(method: String, args: Map<String, Any?>): Any? {
         val me = MessagingRepo.currentUserLid()
@@ -16,7 +19,7 @@ class PostHandler : BaseHandler("com.ngoma/posts") {
             "publish" -> postMap(
                 PostRepo.publish(me, (args["caption"] as? String).orEmpty(), (args["mediaPath"] as? String).orEmpty())
             )
-            "editPost" -> { PostRepo.editPost(args.id("postId"), me, (args["caption"] as? String).orEmpty()); null }
+            "editPost" -> { PostRepo.editPost(args.id("postId"), me, (args["caption"] as? String).orEmpty(), args["mediaPath"] as? String); null }
             "removePost" -> { PostRepo.removePost(args.id("postId"), me); null }
             "toggleLike" -> { PostRepo.toggleLike(args.id("postId"), me); null }
             "addComment" -> {
