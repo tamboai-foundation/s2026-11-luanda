@@ -223,8 +223,8 @@ class VideoBridgeNative extends ChangeNotifier
   }
 
   @override
-  void editPost(int postId, String caption) =>
-      _send('editPost', {'postId': postId, 'caption': caption});
+  void editPost(int postId, String caption, {String? mediaPath}) =>
+      _send('editPost', {'postId': postId, 'caption': caption, 'mediaPath': mediaPath});
 
   @override
   void removePost(int postId) => _send('removePost', {'postId': postId});

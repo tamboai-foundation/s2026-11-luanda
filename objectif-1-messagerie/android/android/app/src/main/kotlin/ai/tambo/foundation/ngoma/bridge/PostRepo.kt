@@ -9,6 +9,7 @@ import ai.tambo.tmodeler.ms.ext.iget
 import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import java.io.File
 import java.util.UUID
 
 /**
@@ -27,6 +28,11 @@ object PostRepo {
     private val commentIndex = IdIndex { id -> Comment.tms.iget(id) }
     private val commentLikeIndex = IdIndex { id -> CommentLike.tms.iget(id) }
     private val mediaIndex = IdIndex { id -> Media.tms.iget(id) }
+    private var mediaDirectory: File? = null
+
+    fun configureMediaStorage(directory: File) {
+        mediaDirectory = File(directory, "post-media").apply { mkdirs() }
+    }
 
     private val imageExtensions = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic")
 
@@ -65,23 +71,58 @@ object PostRepo {
         }
         post.create()
         postIndex.add(post.lid()!!)
-        if (path.isNotEmpty()) addMedia(post, path)
+        if (path.isNotEmpty()) {
+            try { addMedia(post, path) }
+            catch (e: Exception) {
+                post.idelete()
+                postIndex.remove(post.lid()!!)
+                throw e
+            }
+        }
         return post
     }
 
-    /** The file stays on the phone: Media only keeps its path. */
+    /** Copies selected/cache files into app-owned durable storage before persisting their path. */
     private fun addMedia(post: Post, path: String) {
-        val extension = path.substringAfterLast('.', "").lowercase()
+        val source = File(path)
+        if (!source.isFile || !source.canRead()) throw NgomaException("VALIDATION_FAILED", "media file is missing or unreadable")
+        val extension = source.extension.lowercase()
+        if (extension !in imageExtensions && extension !in videoExtensions) {
+            throw NgomaException("VALIDATION_FAILED", "unsupported media type")
+        }
+        val directory = mediaDirectory ?: throw NgomaException("SERVER_ERROR", "media storage is not configured")
+        val target = File(directory, "${UUID.randomUUID()}.$extension")
+        try { source.copyTo(target, overwrite = true) }
+        catch (e: Exception) { throw NgomaException("SERVER_ERROR", "could not store media: ${e.message}") }
         val media = Media().apply {
             mediaId_ = UUID.randomUUID().toString()
             mediaType_ = if (extension in imageExtensions) "image" else "video"
-            mediaUrl_ = path
-            fileName_ = path.substringAfterLast('/')
+            mediaUrl_ = target.absolutePath
+            fileName_ = source.name
+            fileSize_ = target.length().toString()
             createdAt_ = now().toString() // Media.createdAt is a TextField
             this.post_ = post
         }
-        media.create()
-        mediaIndex.add(media.lid()!!)
+        try {
+            media.create()
+            mediaIndex.add(media.lid()!!)
+        } catch (e: Exception) {
+            target.delete()
+            throw e
+        }
+    }
+
+    private val videoExtensions = setOf("mp4", "mov", "m4v", "3gp", "webm", "mkv")
+
+    /** Deletes the TModeler record and only removes files owned by our media directory. */
+    private fun deleteMedia(media: Media) {
+        val id = media.lid()!!
+        val file = File(media.mediaUrl_)
+        val root = mediaDirectory?.canonicalFile
+        val owned = root != null && file.canonicalFile.toPath().startsWith(root.toPath())
+        media.idelete()
+        mediaIndex.remove(id)
+        if (owned) file.delete()
     }
 
     private fun requirePostAuthor(p: Post, userLid: Long) {
@@ -90,16 +131,21 @@ object PostRepo {
         }
     }
 
-    fun editPost(postLid: Long, userLid: Long, caption: String): Post {
+    fun editPost(postLid: Long, userLid: Long, caption: String, mediaPath: String?): Post {
         val p = getPost(postLid)
         requirePostAuthor(p, userLid)
         val text = caption.trim()
-        if (text.isEmpty() && mediaPath(postLid).isEmpty()) {
+        val currentMedia = mediaIndex.all().filter { it.post.get()?.lid() == postLid }
+        val willHaveMedia = mediaPath?.trim()?.isNotEmpty() ?: currentMedia.isNotEmpty()
+        if (text.isEmpty() && !willHaveMedia) {
             throw NgomaException("VALIDATION_FAILED", "a post needs a caption or a media")
         }
+        val replacement = mediaPath?.trim()
+        if (!replacement.isNullOrEmpty()) addMedia(p, replacement)
         p.caption_ = text
         p.updatedAt_ = now()
         p.update()
+        if (mediaPath != null) currentMedia.forEach(::deleteMedia)
         return p
     }
 
@@ -113,11 +159,7 @@ object PostRepo {
             it.idelete()
             likeIndex.remove(id)
         }
-        mediaIndex.all().filter { it.post.get()?.lid() == postLid }.forEach {
-            val id = it.lid()!!
-            it.idelete()
-            mediaIndex.remove(id)
-        }
+        mediaIndex.all().filter { it.post.get()?.lid() == postLid }.forEach(::deleteMedia)
         p.idelete() // returns 0 even on success
         postIndex.remove(postLid)
     }

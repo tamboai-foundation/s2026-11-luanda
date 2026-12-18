@@ -152,18 +152,30 @@ class _VideoPage extends StatelessWidget {
   });
 
   Future<void> _edit(BuildContext context) async {
+    // PopupMenuButton invokes onSelected while its route is still unwinding.
+    // Let that route finish before pushing the edit dialog on the same navigator.
+    await Future<void>.delayed(Duration.zero);
+    if (!context.mounted) return;
     final controller = TextEditingController(text: post.caption);
-    final caption = await showDialog<String>(
+    final route = DialogRoute<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Modifier la légende'),
-        content: TextField(controller: controller, autofocus: true),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
-          TextButton(onPressed: () => Navigator.pop(context, controller.text), child: const Text('Enregistrer')),
-        ],
-      ),
+          title: const Text('Modifier la légende'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            decoration: const InputDecoration(labelText: 'Légende'),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
+            TextButton(onPressed: () => Navigator.pop(context, controller.text), child: const Text('Enregistrer')),
+          ],
+        ),
     );
+    final caption = await Navigator.of(context).push<String>(route);
+    // A popped dialog can still be in its reverse animation. Wait until its
+    // subtree is fully removed before notifying listeners and rebuilding feed.
+    await route.completed;
     controller.dispose();
     if (caption != null) bridge.editPost(post.id, caption);
   }
@@ -267,7 +279,13 @@ class _VideoPage extends StatelessWidget {
                 const SizedBox(height: 18),
                 PopupMenuButton<String>(
                   icon: const Icon(Icons.more_vert, color: Colors.white, size: 30),
-                  onSelected: (v) => v == 'edit' ? _edit(context) : _remove(context),
+                  onSelected: (v) {
+                    if (v == 'edit') {
+                      _edit(context);
+                    } else {
+                      _remove(context);
+                    }
+                  },
                   itemBuilder: (_) => const [
                     PopupMenuItem(value: 'edit', child: Text('Modifier la légende')),
                     PopupMenuItem(value: 'delete', child: Text('Supprimer la vidéo')),

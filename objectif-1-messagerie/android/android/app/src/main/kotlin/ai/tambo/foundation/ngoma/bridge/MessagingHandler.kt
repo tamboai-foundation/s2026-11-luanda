@@ -4,10 +4,13 @@ import ai.tambo.foundation.ngoma.models.Conversation
 import ai.tambo.foundation.ngoma.models.Message
 import ai.tambo.foundation.ngoma.models.User
 import ai.tambo.tmodeler.ms.ext.iget
+import android.content.Context
 import kotlin.math.abs
 
 /** Channel wiring for com.ngoma/messaging. Business rules live in MessagingRepo. */
-class MessagingHandler(private val events: EventHub) : BaseHandler("com.ngoma/messaging") {
+class MessagingHandler(context: Context, private val events: EventHub) : BaseHandler("com.ngoma/messaging") {
+
+    init { MessageMediaRepo.configure(context.applicationContext.filesDir) }
 
     /** Lets Dart match its pending copy with the saved message (in memory only). */
     private val clientIds = mutableMapOf<Long, Long>()
@@ -43,6 +46,14 @@ class MessagingHandler(private val events: EventHub) : BaseHandler("com.ngoma/me
         "setTyping", "saveDraft", "loadActiveCall" -> null
         "getUnreadForSubject" -> 0
         "sendMessage" -> sendMessage(args)
+        "prepareAttachment" -> MessageMediaRepo.prepare(
+            args.int("conversationId").toLong(), MessagingRepo.currentUserLid(),
+            (args["sourceUri"] as? String).orEmpty(), (args["type"] as? String).orEmpty(),
+            (args["label"] as? String).orEmpty(), args["mimeType"] as? String,
+            (args["sizeBytes"] as? Number)?.toLong(), (args["durationMs"] as? Number)?.toLong(),
+            args["waveform"] as? List<*>
+        )
+        "discardAttachment" -> { MessageMediaRepo.discard(args.int("conversationId").toLong(), args.int("attachmentId").toLong(), MessagingRepo.currentUserLid()); null }
         "editMessage" -> editMessage(args)
         "deleteMessage" -> deleteMessage(args)
         "reactToMessage" -> reactToMessage(args)
@@ -108,7 +119,7 @@ class MessagingHandler(private val events: EventHub) : BaseHandler("com.ngoma/me
             // Used for sorting only, removed before sending to Dart.
             "lastActivity" to (last?.lid() ?: id),
             // Empty lists hide the attachment and call buttons.
-            "inputMethods" to emptyList<String>(),
+            "inputMethods" to listOf("gallery", "document", "audio", "voice"),
             "callMethods" to emptyList<String>(),
             "features" to features
         )
@@ -207,9 +218,12 @@ class MessagingHandler(private val events: EventHub) : BaseHandler("com.ngoma/me
         val conversationId = args.int("conversationId").toLong()
         val me = MessagingRepo.currentUserLid()
         val replyToId = (args["replyToId"] as? Number)?.toLong()
+        val attachmentIds = (args["attachmentIds"] as? List<*>)?.mapNotNull { (it as? Number)?.toLong() }.orEmpty()
+        if (attachmentIds.isNotEmpty()) MessageMediaRepo.validateDrafts(conversationId, attachmentIds, me)
         // Checked before sending, so a wrong quote does not leave a message behind.
         if (replyToId != null) MessagingRepo.requireInConversation(replyToId, conversationId)
-        val message = MessagingRepo.sendMessage(conversationId, me, args["text"] as? String ?: "")
+        val message = MessagingRepo.sendMessage(conversationId, me, args["text"] as? String ?: "", allowEmpty = attachmentIds.isNotEmpty())
+        MessageMediaRepo.attachDrafts(conversationId, attachmentIds, message)
         if (replyToId != null) ReplyRepo.linkReply(message, replyToId, conversationId)
         (args["clientMessageId"] as? Number)?.let { clientIds[message.lid()!!] = it.toLong() }
         changed(conversationId)
@@ -233,6 +247,7 @@ class MessagingHandler(private val events: EventHub) : BaseHandler("com.ngoma/me
             throw NgomaException("VALIDATION_FAILED", "delete for me is not supported yet")
         }
         MessagingRepo.requireInConversation(messageId, conversationId)
+        MessageMediaRepo.deleteForMessage(messageId)
         MessagingRepo.deleteMessage(messageId, MessagingRepo.currentUserLid())
         clientIds.remove(messageId)
         changed(conversationId)
@@ -300,7 +315,8 @@ class MessagingHandler(private val events: EventHub) : BaseHandler("com.ngoma/me
             "canDeleteForEveryone" to mine,
             "replyToId" to quote?.get("id"),
             "replyTo" to quote,
-            "reactions" to reactionsMap(id, me)
+            "reactions" to reactionsMap(id, me),
+            "attachments" to MessageMediaRepo.forMessage(id)
         )
     }
 

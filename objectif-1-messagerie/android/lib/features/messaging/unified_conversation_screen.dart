@@ -725,7 +725,7 @@ class _UnifiedConversationScreenState
           child: _InputToolsRail(
             methods: [
               for (final method in conversation.inputMethods)
-                if (method != MessageInputMethod.voice) method,
+                if (method != MessageInputMethod.voice && method != MessageInputMethod.camera) method,
             ],
             extras: [
               if (allows(MessagingFeature.poll)) _ExtraTool.poll,
@@ -792,6 +792,7 @@ class _UnifiedConversationScreenState
         MessageInputMethod.camera => await service.capturePhoto(),
         MessageInputMethod.gallery => await service.pickMedia(),
         MessageInputMethod.document => await service.pickDocuments(),
+        MessageInputMethod.audio => await service.pickAudio(),
         MessageInputMethod.location => await service.pickCurrentLocation(),
         MessageInputMethod.voice => const <MessagingLocalInput>[],
       };
@@ -1400,6 +1401,7 @@ Color _inputMethodColor(MessageInputMethod method) => switch (method) {
   MessageInputMethod.camera => AppTheme.ngomaShop,
   MessageInputMethod.gallery => AppTheme.ngomaLove,
   MessageInputMethod.document => AppTheme.ngomaGo,
+  MessageInputMethod.audio => AppTheme.ngomaEvents,
   MessageInputMethod.location => AppTheme.success,
   MessageInputMethod.voice => AppTheme.ngomaEvents,
 };
@@ -1499,6 +1501,7 @@ IconData _inputMethodIcon(MessageInputMethod method) => switch (method) {
   MessageInputMethod.camera => LucideIcons.camera,
   MessageInputMethod.gallery => LucideIcons.images,
   MessageInputMethod.document => LucideIcons.fileText,
+  MessageInputMethod.audio => LucideIcons.music2,
   MessageInputMethod.voice => LucideIcons.mic,
   MessageInputMethod.location => LucideIcons.mapPin,
 };
@@ -1507,6 +1510,7 @@ String _inputMethodLabel(MessageInputMethod method) => switch (method) {
   MessageInputMethod.camera => 'Prendre une photo',
   MessageInputMethod.gallery => 'Photos et vidéos',
   MessageInputMethod.document => 'Document',
+  MessageInputMethod.audio => 'Fichier audio',
   MessageInputMethod.voice => 'Message vocal',
   MessageInputMethod.location => 'Position',
 };
@@ -1515,6 +1519,7 @@ String _inputMethodShortLabel(MessageInputMethod method) => switch (method) {
   MessageInputMethod.camera => 'Caméra',
   MessageInputMethod.gallery => 'Galerie',
   MessageInputMethod.document => 'Document',
+  MessageInputMethod.audio => 'Audio',
   MessageInputMethod.voice => 'Vocal',
   MessageInputMethod.location => 'Position',
 };

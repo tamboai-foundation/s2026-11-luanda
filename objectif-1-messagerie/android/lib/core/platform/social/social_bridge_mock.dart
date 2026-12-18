@@ -150,8 +150,12 @@ class VideoBridgeMock extends ChangeNotifier implements VideoBridge {
   }
 
   @override
-  void editPost(int postId, String caption) =>
-      _patchPost(postId, (p) => p.copyWith(caption: caption.trim(), edited: true));
+  void editPost(int postId, String caption, {String? mediaPath}) =>
+      _patchPost(postId, (p) => p.copyWith(
+        caption: caption.trim(),
+        mediaPath: mediaPath == null ? p.mediaPath : mediaPath,
+        edited: true,
+      ));
 
   @override
   void removePost(int postId) {
