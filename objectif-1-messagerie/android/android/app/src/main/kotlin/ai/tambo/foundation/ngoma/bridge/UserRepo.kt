@@ -27,7 +27,8 @@ object UserRepo {
 
     private fun now() = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
 
-    fun all(): List<User> = index.all().filter { it.accountStatus_ != "deleted"}
+    /** Lists all active real users (excludes deleted accounts and the internal "local-me" fallback). */
+    fun all(): List<User> = index.all().filter { it.accountStatus_ != "deleted" && it.userId_ != "local-me"}
 
     fun get(userLid: Long): User {
         val u = User.tms.iget(userLid) ?: throw NgomaException("NOT_FOUND", "user $userLid")
